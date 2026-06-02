@@ -1140,13 +1140,15 @@ import menu2ndimage from '../../assets/images/menu2ndimage.png'
 import menuIcon from '../../assets/images/menus.png';
 import logo from "../../assets/images/logo.png";
 import locationicon from "../../assets/images/locationicon.png";
-import homelocationicon from '../../assets/images/homelocationicon.png';
 import deliveryicon from "../../assets/images/deliveryicon.png";
 import homesubimage from "../../assets/images/homesubimage.png";
 import homehandisubimage from "../../assets/images/homehandisubimage.png";
 import homerollsubimage from "../../assets/images/homerollsubimage.png";
 
 import { Fonts } from "../../constants/Typography";
+import SlidingCategoryTabs from "../../components/menu/SlidingCategoryTabs";
+import LocationBar from "../../components/common/LocationBar";
+import { useLocation } from "../../store/locationContext";
 
 const { width: screenWidth } = Dimensions.get("window");
 const bannerWidth = screenWidth - 24; 
@@ -1182,8 +1184,8 @@ const carouselBanners = [
 
 export default function Home() {
   const router = useRouter();
+  const { orderType, setOrderType } = useLocation();
   const [selectedCategory, setSelectedCategory] = useState('all');
-  const [orderType, setOrderType] = useState('delivery');
   const [currentBannerIndex, setCurrentBannerIndex] = useState(0);
   const [menuItemsData, setMenuItemsData] = useState(menuItems);
   const [loading, setLoading] = useState(false);
@@ -2064,34 +2066,10 @@ export default function Home() {
       {/* Header */}
       <View 
         className="flex-row items-center justify-between px-3 py-3 bg-white"
-        style={{
-          shadowColor: '#000',
-          shadowOffset: { width: 0, height: 2 },
-          shadowOpacity: 0.08,
-          shadowRadius: 3,
-          elevation: 3,
-        }}
+       
       >
-        <View className="flex-row items-center flex-1">
-          <Image
-            source={homelocationicon}
-            className="w-7 h-7 mr-2"
-            resizeMode="contain"
-          />
-          <View>
-            <Text
-              className="text-black font-bold text-sm"
-              style={{ fontFamily: Fonts.Poppins.Medium }}
-            >
-              Home
-            </Text>
-            <Text
-              className="text-gray-600 text-xs"
-              style={{ fontFamily: Fonts.Poppins.Regular }}
-            >
-              Pakistan
-            </Text>
-          </View>
+        <View className="flex-1">
+          <LocationBar variant="light" />
         </View>
 
         <View className="items-center justify-center">
@@ -2152,15 +2130,12 @@ export default function Home() {
               }`}
               style={{ fontFamily: Fonts.Urbanist.Medium }}
             >
-              Pick Up
+              Home
             </Text>
           </TouchableOpacity>
 
           <TouchableOpacity
-            onPress={() => {
-              setOrderType('delivery');
-              router.push("/delivery");
-            }}
+            onPress={() => setOrderType('delivery')}
             className={`flex-1 flex-row items-center justify-center py-3 px-4 rounded-full ${
               orderType === 'delivery'
                 ? 'bg-white border-2 border-gray-50'
@@ -2240,13 +2215,11 @@ export default function Home() {
             )}
           </View>
           
-          <FlatList
-            data={categories}
-            renderItem={renderCategory}
-            keyExtractor={(item) => item.id}
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 16 }}
+          <SlidingCategoryTabs
+            categories={categories}
+            selectedCategory={selectedCategory}
+            onSelectCategory={handleCategoryChange}
+            pillStyle="delivery"
           />
 
           {showAllMenu ? renderAllMenuGrid() : renderFeaturedMenu()}

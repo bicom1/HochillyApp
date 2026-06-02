@@ -138,8 +138,22 @@
 //   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;
 // };
 
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { onAuthStateChanged } from 'firebase/auth';
+import { auth } from '../config/firebaseConfig';
+import { showToast } from '../utils/toastBridge';
+import { normalizeCartItem } from '../utils/cartHelpers';
+import {
+  syncCartToDatabase,
+  loadCartFromDatabase,
+  clearCartFromDatabase,
+} from '../utils/cartService';
+import {
+  loadLastPlacedOrder,
+  saveLastPlacedOrder,
+  clearLastPlacedOrder,
+} from '../utils/lastOrderStorage';
 
 const CartContext = createContext();
 
@@ -155,30 +169,71 @@ export const CartProvider = ({ children }) => {
   const [cart, setCart] = useState([]);
   const [restaurantId, setRestaurantId] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [lastPlacedOrder, setLastPlacedOrder] = useState(null);
+  const skipNextSave = useRef(true);
 
-  // Load cart from AsyncStorage on mount
   useEffect(() => {
     loadCart();
+    loadLastPlacedOrder().then(setLastPlacedOrder);
   }, []);
 
-  // Save cart to AsyncStorage whenever it changes
+  const prevAuthUser = useRef(undefined);
+
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, async (user) => {
+      const prev = prevAuthUser.current;
+      prevAuthUser.current = user;
+
+      if (prev === undefined) {
+        if (user) await loadCart();
+        return;
+      }
+
+      if (prev && !user) {
+        await clearCart(true);
+      } else if (!prev && user) {
+        await loadCart();
+      }
+    });
+    return unsub;
+  }, []);
+
   useEffect(() => {
     if (!isLoading) {
+      if (skipNextSave.current) {
+        skipNextSave.current = false;
+        return;
+      }
       saveCart();
     }
   }, [cart, restaurantId, isLoading]);
 
   const loadCart = async () => {
     try {
+      setIsLoading(true);
       const savedCart = await AsyncStorage.getItem('cart');
       const savedRestaurantId = await AsyncStorage.getItem('restaurantId');
-      
-      if (savedCart) {
-        const parsedCart = JSON.parse(savedCart);
-        setCart(parsedCart);
+      const remote = await loadCartFromDatabase();
+
+      const localItems = savedCart
+        ? JSON.parse(savedCart).map(normalizeCartItem)
+        : [];
+      const remoteItems = remote?.items?.length
+        ? remote.items.map(normalizeCartItem)
+        : [];
+
+      let loaded = [];
+      if (remoteItems.length > 0) {
+        loaded = remoteItems;
+        if (remote.restaurantId) setRestaurantId(remote.restaurantId);
+      } else if (localItems.length > 0) {
+        loaded = localItems;
       }
-      
-      if (savedRestaurantId) {
+
+      skipNextSave.current = true;
+      setCart(loaded);
+
+      if (!remote?.restaurantId && savedRestaurantId) {
         setRestaurantId(savedRestaurantId);
       }
     } catch (error) {
@@ -190,12 +245,14 @@ export const CartProvider = ({ children }) => {
 
   const saveCart = async () => {
     try {
-      await AsyncStorage.setItem('cart', JSON.stringify(cart));
+      const normalized = cart.map(normalizeCartItem);
+      await AsyncStorage.setItem('cart', JSON.stringify(normalized));
       if (restaurantId) {
         await AsyncStorage.setItem('restaurantId', restaurantId);
       } else {
         await AsyncStorage.removeItem('restaurantId');
       }
+      await syncCartToDatabase(cart, restaurantId);
     } catch (error) {
       console.error('Error saving cart:', error);
     }
@@ -210,12 +267,11 @@ export const CartProvider = ({ children }) => {
         // If cart is empty, start fresh
         if (prevCart.length === 0) {
           setRestaurantId(itemRestaurantId);
-          return [{
+          return [normalizeCartItem({
             ...item,
             restaurantId: itemRestaurantId,
             quantity: item.quantity || 1,
-            price: parseFloat(item.price) || 0,
-          }];
+          })];
         }
 
         // Check if trying to add from different restaurant
@@ -223,12 +279,11 @@ export const CartProvider = ({ children }) => {
         if (currentRestaurantId && itemRestaurantId && currentRestaurantId !== itemRestaurantId) {
           // Clear cart and add new item from different restaurant
           setRestaurantId(itemRestaurantId);
-          return [{
+          return [normalizeCartItem({
             ...item,
             restaurantId: itemRestaurantId,
             quantity: item.quantity || 1,
-            price: parseFloat(item.price) || 0,
-          }];
+          })];
         }
 
         // Set restaurant ID if not set
@@ -237,8 +292,11 @@ export const CartProvider = ({ children }) => {
         }
 
         // Check if item already exists in cart (including side items with same ID)
+        const itemType = item.type || "menu";
         const existingItemIndex = prevCart.findIndex(
-          (cartItem) => cartItem.id === item.id && cartItem.type === item.type
+          (cartItem) =>
+            cartItem.id === item.id &&
+            (cartItem.type || "menu") === itemType
         );
 
         if (existingItemIndex >= 0) {
@@ -253,17 +311,21 @@ export const CartProvider = ({ children }) => {
           // New item, add to cart
           return [
             ...prevCart,
-            {
+            normalizeCartItem({
               ...item,
               restaurantId: itemRestaurantId,
               quantity: item.quantity || 1,
-              price: parseFloat(item.price) || 0,
-            }
+            }),
           ];
         }
       });
+      if (item.type === 'menu' || !item.type) {
+        AsyncStorage.setItem('lastSelectedMenuItem', item.name || '');
+      }
+      showToast(`${item.name} added to cart`, 'success');
     } catch (error) {
       console.error('Error adding to cart:', error);
+      showToast('Could not add item to cart', 'error');
     }
   };
 
@@ -279,6 +341,7 @@ export const CartProvider = ({ children }) => {
         }
         return newCart;
       });
+      showToast('Item removed from cart', 'info');
     } catch (error) {
       console.error('Error removing from cart:', error);
     }
@@ -349,15 +412,36 @@ export const CartProvider = ({ children }) => {
     }
   };
 
-  const clearCart = async () => {
+  const clearCart = async (silent = false) => {
     try {
       setCart([]);
       setRestaurantId(null);
-      await AsyncStorage.removeItem('cart');
-      await AsyncStorage.removeItem('restaurantId');
+      await AsyncStorage.multiRemove([
+        'cart',
+        'restaurantId',
+        'lastSelectedMenuItem',
+      ]);
+      await clearCartFromDatabase();
+      if (!silent) showToast('Cart cleared', 'info');
     } catch (error) {
       console.error('Error clearing cart:', error);
     }
+  };
+
+  const clearCartForLogout = async () => {
+    await clearCart(true);
+    setLastPlacedOrder(null);
+    await clearLastPlacedOrder();
+  };
+
+  const setPlacedOrderSnapshot = async (order) => {
+    setLastPlacedOrder(order);
+    await saveLastPlacedOrder(order);
+  };
+
+  const dismissPlacedOrder = async () => {
+    setLastPlacedOrder(null);
+    await clearLastPlacedOrder();
   };
 
   const getCartTotal = () => {
@@ -404,6 +488,10 @@ export const CartProvider = ({ children }) => {
     incrementQuantity,
     decrementQuantity,
     clearCart,
+    clearCartForLogout,
+    lastPlacedOrder,
+    setPlacedOrderSnapshot,
+    dismissPlacedOrder,
     getCartTotal,
     getCartItemCount,
     isItemInCart,

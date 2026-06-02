@@ -1,0 +1,142 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function userData() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function userRole() {
+      return userData().get('role', 'customer');
+    }
+
+    function isAdmin() {
+      return isSignedIn() && userRole() in ['admin', 'restaurant_admin'];
+    }
+
+    function isDriver() {
+      return isSignedIn() && userRole() in ['driver', 'rider'];
+    }
+
+    function ownsOrder() {
+      return isSignedIn() && resource.data.userId == request.auth.uid;
+    }
+
+    function isAssignedRider() {
+      return isSignedIn() && resource.data.riderId == request.auth.uid;
+    }
+
+    function onlyKeys(keys) {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys);
+    }
+
+    function customerTrackingUpdate() {
+      return ownsOrder() && onlyKeys(['deliveryLocation', 'deliveryAddress']);
+    }
+
+    function riderLocationUpdate() {
+      return isDriver() && isAssignedRider()
+        && onlyKeys(['riderLocation', 'status', 'deliveryStatus']);
+    }
+
+    function riderAcceptUpdate() {
+      return isDriver()
+        && resource.data.status == 'ready'
+        && request.resource.data.status == 'out_for_delivery'
+        && request.resource.data.riderId == request.auth.uid
+        && onlyKeys(['status', 'deliveryStatus', 'riderId', 'riderName', 'riderLocation', 'acceptedAt']);
+    }
+
+    function riderDeliverUpdate() {
+      return isDriver() && isAssignedRider()
+        && resource.data.status == 'out_for_delivery'
+        && request.resource.data.status == 'delivered'
+        && onlyKeys(['status', 'deliveryStatus', 'deliveredAt']);
+    }
+
+    match /menu/{docId} {
+      allow read: if true;
+      allow write: if isSignedIn();
+    }
+
+    match /restaurants/{docId} {
+      allow read: if true;
+      allow write: if isSignedIn();
+    }
+
+    match /users/{userId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() && request.auth.uid == userId;
+      allow update: if isOwner(userId)
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role']);
+
+      match /orders/{orderId} {
+        allow read, write: if isOwner(userId);
+      }
+    }
+
+    match /orders/{orderId} {
+      allow create: if true;
+      allow read: if isSignedIn() && (ownsOrder() || isAdmin() || isDriver());
+      allow update: if isAdmin()
+        || customerTrackingUpdate()
+        || riderLocationUpdate()
+        || riderAcceptUpdate()
+        || riderDeliverUpdate();
+    }
+
+    match /userCarts/{userId} {
+      allow read, write: if isOwner(userId);
+    }
+
+    match /userLocations/{userId} {
+      allow read, write: if isOwner(userId);
+    }
+
+    match /addresses/{addressId} {
+      allow read, create, update, delete: if isSignedIn();
+    }
+
+    match /savedAddresses/{addressId} {
+      allow read, create, update, delete: if isSignedIn();
+    }
+
+    match /contactMessages/{messageId} {
+      allow create: if true;
+      allow read, update: if isSignedIn();
+    }
+
+    match /supportTickets/{ticketId} {
+      allow create: if true;
+      allow read, update: if isSignedIn();
+    }
+
+    match /reviews/{reviewId} {
+      allow read: if true;
+      allow create, update: if isSignedIn();
+    }
+
+    match /favorites/{favoriteId} {
+      allow read, create, update, delete: if isSignedIn();
+    }
+
+    match /bookings/{bookingId} {
+      allow read, create, update: if isSignedIn();
+    }
+
+    match /chats/{chatId} {
+      allow read, write: if isSignedIn();
+      match /messages/{messageId} {
+        allow read, create, update: if isSignedIn();
+      }
+    }
+  }
+}

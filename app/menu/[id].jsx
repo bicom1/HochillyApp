@@ -18,6 +18,7 @@ import { useCart } from "../../store/cartContext";
 import { menuItems } from "../../config/menuItems";
 import { Fonts } from "../../constants/Typography";
 import CartComponent from "../../components/restaurant/CartComponent";
+import AddedToCartModal from "../../components/restaurant/AddedToCartModal";
 import { imageMap } from "../../utils/imageMap"; 
 import * as Animatable from "react-native-animatable";
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -42,6 +43,9 @@ export default function MenuDetail() {
   const [currentImageIndex, setCurrentImageIndex] = useState(0);
   const [selectedSides, setSelectedSides] = useState([]);
   const [isFavorite, setIsFavorite] = useState(false);
+  const [addedSheet, setAddedSheet] = useState({ visible: false, name: "", qty: 1, total: 0 });
+  const scrollRef = React.useRef(null);
+  const sidesRef = React.useRef(null);
 
   const { addToCart, getCartItemCount, isItemInCart, getItemQuantity } = useCart();
 
@@ -114,21 +118,16 @@ export default function MenuDetail() {
     try {
       setLoading(true);
 
-      let foundItem = menuItems.find(
-        (item) => String(item.id) === String(id)
-      );
+      let foundItem = null;
+      
+      // First try to fetch from Firestore using the ID as the document ID
+      try {
+        const { doc, getDoc } = await import("firebase/firestore");
+        const docRef = doc(db, "menu", id);
+        const docSnap = await getDoc(docRef);
 
-      if (!foundItem) {
-        const menuQuery = query(
-          collection(db, "menu"),
-          where("id", "==", id)
-        );
-        const snapshot = await getDocs(menuQuery);
-
-        if (!snapshot.empty) {
-          const docSnap = snapshot.docs[0];
+        if (docSnap.exists()) {
           const data = docSnap.data();
-
           foundItem = {
             id: docSnap.id,
             ...data,
@@ -138,6 +137,15 @@ export default function MenuDetail() {
             images: data.images || (data.image ? [data.image] : []), 
           };
         }
+      } catch (err) {
+        console.log("Firestore fetch error, trying local:", err);
+      }
+
+      // Fallback to local config if not found in Firestore
+      if (!foundItem) {
+        foundItem = menuItems.find(
+          (item) => String(item.id) === String(id)
+        );
       }
 
       if (!foundItem) {
@@ -177,69 +185,60 @@ export default function MenuDetail() {
     }
   };
 
+  const showAddedSheet = (name, qty, total) => {
+    setAddedSheet({ visible: true, name, qty, total });
+  };
+
   const handleAddSideToCart = (sideItem) => {
     addToCart(
       {
         ...sideItem,
-        type: 'side',
+        type: "side",
         quantity: 1,
         totalPrice: sideItem.price,
       },
       menuItem?.id
     );
-
-    Alert.alert(
-      "Added to Cart",
-      `${sideItem.name} added to cart`,
-      [
-        { text: "Continue Shopping", style: "cancel" },
-        { text: "View Cart", onPress: () => setCartVisible(true) },
-      ]
-    );
+    showAddedSheet(sideItem.name, 1, sideItem.price);
   };
 
   const handleAddToCart = () => {
     if (!menuItem) return;
 
-    // Add main menu item
     addToCart(
       {
         ...menuItem,
-        type: 'menu',
+        menuItemId: menuItem.id,
+        imageAssetName:
+          typeof menuItem.imageAsset === "string" ? menuItem.imageAsset : undefined,
+        type: "menu",
         quantity,
         totalPrice: menuItem.price * quantity,
       },
       menuItem.id
     );
 
-    // Add selected sides
+    let sidesTotal = 0;
     selectedSides.forEach((sideItem) => {
       addToCart(
         {
           ...sideItem,
-          type: 'side',
+          type: "side",
           quantity: 1,
           totalPrice: sideItem.price,
         },
         menuItem.id
       );
+      sidesTotal += sideItem.price;
     });
 
-    const sidesText = selectedSides.length > 0 
-      ? ` with ${selectedSides.length} side item(s)` 
-      : '';
-
-    Alert.alert(
-      "Added to Cart",
-      `${quantity} × ${menuItem.name}${sidesText} added to cart`,
-      [
-        { text: "Continue Shopping", style: "cancel" },
-        { text: "View Cart", onPress: () => setCartVisible(true) },
-      ]
-    );
-
-    // Clear selected sides after adding
+    const lineTotal = menuItem.price * quantity + sidesTotal;
+    const label =
+      selectedSides.length > 0
+        ? `${menuItem.name} + ${selectedSides.length} side(s)`
+        : menuItem.name;
     setSelectedSides([]);
+    showAddedSheet(label, quantity, lineTotal);
   };
 
   const handleOrderNow = () => {
@@ -249,7 +248,10 @@ export default function MenuDetail() {
     addToCart(
       {
         ...menuItem,
-        type: 'menu',
+        menuItemId: menuItem.id,
+        imageAssetName:
+          typeof menuItem.imageAsset === "string" ? menuItem.imageAsset : undefined,
+        type: "menu",
         quantity,
         totalPrice: menuItem.price * quantity,
       },
@@ -361,7 +363,7 @@ export default function MenuDetail() {
         </TouchableOpacity>
       </View>
 
-      <ScrollView showsVerticalScrollIndicator={false}>
+      <ScrollView ref={scrollRef} showsVerticalScrollIndicator={false}>
         {/* Image Carousel */}
         <View
           style={{
@@ -493,26 +495,8 @@ export default function MenuDetail() {
             </Text>
           )}
 
-          {/* Status Badges */}
-          <View className="flex-row justify-center items-center gap-3 mb-6">
-            <View className="flex-row items-center px-3 py-2 rounded-lg" style={{ backgroundColor: '#22C55E' }}>
-              <Ionicons name="bag-check" size={16} color="#fff" style={{ marginRight: 4 }} />
-              <Text className="text-white text-xs font-semibold" style={{ fontFamily: Fonts.Poppins.SemiBold }}>Delivered</Text>
-            </View>
-
-            <View className="flex-row items-center px-3 py-2 rounded-lg" style={{ backgroundColor: '#EF4444' }}>
-              <Ionicons name="time-outline" size={16} color="#fff" style={{ marginRight: 4 }} />
-              <Text className="text-white text-xs font-semibold" style={{ fontFamily: Fonts.Poppins.SemiBold }}>10 mins</Text>
-            </View>
-
-            <View className="flex-row items-center px-3 py-2 rounded-lg" style={{ backgroundColor: '#FCD34D' }}>
-              <Ionicons name="star" size={16} color="#fff" style={{ marginRight: 4 }} />
-              <Text className="text-white text-xs font-semibold" style={{ fontFamily: Fonts.Poppins.SemiBold }}>4.5 Rating</Text>
-            </View>
-          </View>
-
           {/* Choose Your Sides Section */}
-          <View className="mb-6">
+          <View className="mb-6" ref={sidesRef} collapsable={false}>
             <Text className="text-2xl font-bold mb-4" style={{ fontFamily: "Shrikhand", fontStyle: "italic" }}>
               Choose Your Sides
             </Text>
@@ -615,6 +599,40 @@ export default function MenuDetail() {
 
         <View style={{ height: 100 }} />
       </ScrollView>
+
+      <AddedToCartModal
+        visible={addedSheet.visible}
+        onClose={() => setAddedSheet((s) => ({ ...s, visible: false }))}
+        itemName={addedSheet.name}
+        quantity={addedSheet.qty}
+        lineTotal={addedSheet.total}
+        showSidesOption
+        onContinueShopping={() => {
+          setAddedSheet((s) => ({ ...s, visible: false }));
+          router.back();
+        }}
+        onBrowseSides={() => {
+          setAddedSheet((s) => ({ ...s, visible: false }));
+          sidesRef.current?.measureInWindow((_x, y) => {
+            scrollRef.current?.scrollTo({
+              y: Math.max(0, y - 120),
+              animated: true,
+            });
+          });
+        }}
+        onViewAllMenu={() => {
+          setAddedSheet((s) => ({ ...s, visible: false }));
+          router.push("/(tabs)/home");
+        }}
+        onViewCart={() => {
+          setAddedSheet((s) => ({ ...s, visible: false }));
+          setCartVisible(true);
+        }}
+        onCheckout={() => {
+          setAddedSheet((s) => ({ ...s, visible: false }));
+          router.push("/checkout");
+        }}
+      />
 
       <CartComponent visible={cartVisible} onClose={() => setCartVisible(false)} />
     </SafeAreaView>

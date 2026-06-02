@@ -12,12 +12,16 @@ import { collection, getDocs, query, where } from "firebase/firestore";
 import { db } from "../../config/firebaseConfig";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useCart } from "../../store/cartContext";
+import { useRouter } from "expo-router";
+import AddedToCartModal from "./AddedToCartModal";
 
 const MenuComponent = ({ restaurantId, restaurantName }) => {
+  const router = useRouter();
   const [menuItems, setMenuItems] = useState([]);
   const [categories, setCategories] = useState([]);
   const [selectedCategory, setSelectedCategory] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [addedSheet, setAddedSheet] = useState({ visible: false, name: "", qty: 1, total: 0 });
   const { addToCart, restaurantId: cartRestaurantId } = useCart();
 
   useEffect(() => {
@@ -187,7 +191,20 @@ const MenuComponent = ({ restaurantId, restaurantName }) => {
     }
   };
 
+  const buildCartItem = (item) => ({
+    ...item,
+    menuItemId: item.id,
+    type: "menu",
+    imageAssetName:
+      typeof item.imageAsset === "string" ? item.imageAsset : undefined,
+    imageUrl:
+      typeof item.image === "string" && item.image.startsWith("http")
+        ? item.image
+        : item.imageUrl || null,
+  });
+
   const handleAddToCart = (item) => {
+    const cartItem = buildCartItem(item);
     if (cartRestaurantId && cartRestaurantId !== restaurantId) {
       Alert.alert(
         "Cart contains items from another restaurant",
@@ -196,18 +213,29 @@ const MenuComponent = ({ restaurantId, restaurantName }) => {
           { text: "Cancel", style: "cancel" },
           {
             text: "Clear & Add",
-            onPress: () => {
-              // Clear cart will be handled by addToCart function
-              addToCart(item, restaurantId);
-              Alert.alert("Success", `${item.name} added to cart!`);
-            },
+            onPress: () => addWithClear(cartItem, item),
           },
         ]
       );
     } else {
-      addToCart(item, restaurantId);
-      Alert.alert("Success", `${item.name} added to cart!`);
+      addToCart(cartItem, restaurantId);
+      setAddedSheet({
+        visible: true,
+        name: item.name,
+        qty: 1,
+        total: item.price,
+      });
     }
+  };
+
+  const addWithClear = (cartItem, item) => {
+    addToCart(cartItem, restaurantId);
+    setAddedSheet({
+      visible: true,
+      name: item.name,
+      qty: 1,
+      total: item.price,
+    });
   };
 
   const filteredItems = selectedCategory
@@ -306,6 +334,28 @@ const MenuComponent = ({ restaurantId, restaurantName }) => {
             <Text className="text-white/70">No items in this category</Text>
           </View>
         }
+      />
+
+      <AddedToCartModal
+        visible={addedSheet.visible}
+        onClose={() => setAddedSheet((s) => ({ ...s, visible: false }))}
+        itemName={addedSheet.name}
+        quantity={addedSheet.qty}
+        lineTotal={addedSheet.total}
+        showSidesOption={false}
+        onContinueShopping={() => setAddedSheet((s) => ({ ...s, visible: false }))}
+        onViewAllMenu={() => {
+          setAddedSheet((s) => ({ ...s, visible: false }));
+          router.push("/(tabs)/home");
+        }}
+        onViewCart={() => {
+          setAddedSheet((s) => ({ ...s, visible: false }));
+          router.push("/(tabs)/favorites");
+        }}
+        onCheckout={() => {
+          setAddedSheet((s) => ({ ...s, visible: false }));
+          router.push("/checkout");
+        }}
       />
     </View>
   );

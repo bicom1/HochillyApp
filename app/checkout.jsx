@@ -548,11 +548,10 @@ import {
   Text,
   ScrollView,
   TouchableOpacity,
-  TextInput,
-  Modal,
   Platform,
   ActivityIndicator,
   Alert,
+  Image,
 } from "react-native";
 import React, { useState, useEffect } from "react";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -561,28 +560,32 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { Feather } from "@expo/vector-icons";
 import { FontAwesome } from "@expo/vector-icons";
 import { useCart } from "../store/cartContext";
-import { Formik } from "formik";
-import { addDoc, collection, doc, getDoc } from "firebase/firestore";
-import { db } from "../config/firebaseConfig";
+import { useLocation, PICKUP_ADDRESS } from "../store/locationContext";
+import { useToast } from "../store/toastContext";
+import { doc, getDoc } from "firebase/firestore";
+import { db, auth } from "../config/firebaseConfig";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { placeOrder } from "../utils/orderService";
+import { getCartItemImage } from "../utils/cartHelpers";
 
 const Checkout = () => {
   const router = useRouter();
-  const { getCartTotal, cart, clearCart, restaurantId } = useCart();
+  const { getCartTotal, cart, clearCart, restaurantId, setPlacedOrderSnapshot } = useCart();
+  const {
+    locations,
+    orderType,
+    getSelectedForCheckout,
+    openLocationModal,
+    PICKUP_ADDRESS,
+    PICKUP_COORDS,
+  } = useLocation();
+  const { showError, showSuccess } = useToast();
 
   const [selectedPayment, setSelectedPayment] = useState("");
-  const [selectedAddress, setSelectedAddress] = useState("home");
-  const [home, setHome] = useState({
-    phone: "+92 300 1234567",
-    address: "Street 12, Phase 5, DHA Lahore",
-  });
-  const [office, setOffice] = useState({
-    phone: "+92 321 9876543",
-    address: "Office #21, 3rd Floor, IT Tower, Islamabad",
-  });
-  const [modalVisible, setModalVisible] = useState(false);
-  const [editingAddress, setEditingAddress] = useState(null);
+
   const [loading, setLoading] = useState(false);
   const [deliveryFee, setDeliveryFee] = useState(150);
+  const [restaurantName, setRestaurantName] = useState("");
 
   useEffect(() => {
     if (restaurantId) loadRestaurantData();
@@ -600,51 +603,122 @@ const Checkout = () => {
   const loadRestaurantData = async () => {
     try {
       const docSnap = await getDoc(doc(db, "restaurants", restaurantId));
-      if (docSnap.exists()) console.log(docSnap.data().name);
+      if (docSnap.exists()) {
+        setRestaurantName(docSnap.data().name || "");
+      }
     } catch (e) {
       console.log(e);
     }
   };
 
-  const handleSaveAddress = (values) => {
-    editingAddress === "home" ? setHome(values) : setOffice(values);
-    setModalVisible(false);
-  };
-
+  // ─────────────────────────────────────────────────────────────
+  //  PLACE ORDER
+  //  FIX: capture docRef.id and attach it to the order object
+  //  before navigating — this is what DeliveryTracker needs
+  // ─────────────────────────────────────────────────────────────
   const handlePlaceOrder = async () => {
-    if (!selectedPayment) return alert("Please select a payment method");
-    if (cart.length === 0) return alert("Your cart is empty");
+    if (orderType !== "pickup") {
+      const selected = getSelectedForCheckout();
+      if (!selected.address?.trim() || !locations.delivery?.area?.trim()) {
+        showError("Please set your delivery address");
+        openLocationModal();
+        return;
+      }
+    }
+    if (!selectedPayment) {
+      showError("Please select a payment method");
+      return;
+    }
+    if (cart.length === 0) {
+      showError("Your cart is empty");
+      return;
+    }
 
     setLoading(true);
     try {
-      const addressData = selectedAddress === "home" ? home : office;
+      const userName = await AsyncStorage.getItem("userName");
+      const userPhone = (await AsyncStorage.getItem("userPhone")) || "";
+      const selected = getSelectedForCheckout();
+
+      const deliveryAddress =
+        orderType === "pickup" ? PICKUP_ADDRESS : selected.address;
+
+      const orderNumber = `ORD${Date.now()}`;
+      const trackingNumber = `TRK${Date.now()}`;
 
       const orderData = {
-        address: addressData.address,
-        phoneNumber: addressData.phone,
+        userName: userName || auth.currentUser?.displayName || "",
+        address: deliveryAddress,
+        streetAddress: deliveryAddress,
+        locationType: orderType === "pickup" ? "pickup" : "delivery",
+        latitude:
+          orderType === "pickup" ? PICKUP_COORDS.latitude : selected.latitude,
+        longitude:
+          orderType === "pickup" ? PICKUP_COORDS.longitude : selected.longitude,
+        phoneNumber: userPhone,
+        subtotal,
+        deliveryFee,
+        discount,
         totalAmount: total,
         paymentMethod:
           selectedPayment === "cash" ? "Cash on Delivery" : selectedPayment,
-        restaurantId,
+        restaurantId: restaurantId || null,
+        restaurantName: restaurantName || null,
+        deliveryType: orderType,
+        status: "pending",
+        deliveryStatus: "pending",
+        orderNumber,
+        trackingNumber,
         createdAt: new Date().toISOString(),
+        items: cart.map((item) => ({
+          id: item.id,
+          menuItemId: item.menuItemId || item.id,
+          name: item.name,
+          price: item.price,
+          quantity: item.quantity,
+          type: item.type || "menu",
+          imageUrl: item.imageUrl || null,
+          imageAssetName: item.imageAssetName || null,
+          category: item.category || null,
+        })),
       };
 
-      await addDoc(collection(db, "orders"), orderData);
+      const result = await placeOrder(orderData);
 
-      clearCart();
+      if (!result.success) {
+        showError("Could not place order. Please try again.");
+        return;
+      }
 
-      // Pass order as params using useLocalSearchParams in next screen
+      await setPlacedOrderSnapshot(result.order);
+      clearCart(true);
+
+      if (result.storedLocally) {
+        showSuccess(
+          "Order saved on device. Deploy Firestore rules to sync to cloud."
+        );
+      } else {
+        showSuccess("Order placed successfully!");
+      }
+
       router.push({
         pathname: "/settings/payment-confirm",
-        params: { order: JSON.stringify(orderData) },
+        params: { order: JSON.stringify(result.order) },
       });
     } catch (e) {
-      console.log(e);
-      alert("Error placing order");
+      console.log("Order error:", e);
+      showError("Error placing order. Please try again.");
     } finally {
       setLoading(false);
     }
   };
+
+  const deliveryDisplay =
+    locations.delivery?.address?.trim() ||
+    [locations.delivery?.street, locations.delivery?.area]
+      .filter(Boolean)
+      .join(", ") ||
+    "";
 
   const RadioButton = ({ selected, onPress }) => (
     <TouchableOpacity
@@ -661,7 +735,7 @@ const Checkout = () => {
     {
       id: "mastercard",
       title: "Mastercard",
-      num: "**** 4567",
+      num: "**** 4567", 
       icon: "cc-mastercard",
       type: "disabled",
       iconColor: "#D42129",
@@ -696,55 +770,50 @@ const Checkout = () => {
           onPress={() => router.back()}
           className="absolute left-5 p-2 rounded-full bg-white shadow-md"
         >
-          <Ionicons name="chevron-back" size={24} color="#000"/>
+          <Ionicons name="chevron-back" size={24} color="#000" />
         </TouchableOpacity>
         <Text className="text-2xl font-bold">Payment</Text>
       </View>
 
       <ScrollView className="flex-1 px-4" showsVerticalScrollIndicator={false}>
+
         {/* LOCATION */}
-        <Text className="text-xl font-bold mt-6 mb-4 text-gray-800">Location</Text>
+        <View className="flex-row justify-between items-center mt-6 mb-4">
+          <Text className="text-xl font-bold text-gray-800">Delivery Location</Text>
+        </View>
 
-        {["home", "office"].map((type) => {
-          const data = type === "home" ? home : office;
-          return (
-            <TouchableOpacity
-              key={type}
-              onPress={() => setSelectedAddress(type)}
-              className={`bg-white rounded-2xl p-4 mb-4 border ${
-                selectedAddress === type ? "border-[#CF2526]" : "border-gray-100"
-              }`}
-            >
-              <View className="flex-row justify-between mb-2">
-                <View className="flex-row items-center">
-                  <RadioButton
-                    selected={selectedAddress === type}
-                    onPress={() => setSelectedAddress(type)}
-                  />
-                  <Text className="ml-2 font-bold text-gray-700 capitalize">{type}</Text>
-                </View>
-                <TouchableOpacity
-                  onPress={() => {
-                    setEditingAddress(type);
-                    setModalVisible(true);
-                  }}
-                  className="flex-row items-center"
-                >
-                  <Feather name="edit-3" size={16} color="#CF2526" />
-                  <Text className="text-[#CF2526] ml-1">Edit</Text>
-                </TouchableOpacity>
+        {orderType === "pickup" ? (
+          <View className="bg-white rounded-2xl p-4 mb-4 border border-[#CF2526]">
+            <View className="flex-row items-center mb-2">
+              <Ionicons name="home-outline" size={20} color="#CF2526" />
+              <Text className="ml-2 font-bold text-gray-800">Home</Text>
+            </View>
+            <Text className="text-gray-700 text-sm">{PICKUP_ADDRESS}</Text>
+          </View>
+        ) : (
+          <TouchableOpacity
+            onPress={openLocationModal}
+            className="bg-white rounded-2xl p-4 mb-4 border border-[#CF2526]"
+            activeOpacity={0.85}
+          >
+            <View className="flex-row justify-between items-center mb-2">
+              <View className="flex-row items-center flex-1">
+                <Ionicons name="bicycle-outline" size={20} color="#CF2526" />
+                <Text className="ml-2 font-bold text-gray-800">Delivery to</Text>
               </View>
-
-              <Text className="text-gray-700 text-sm">{data.phone}</Text>
-              <Text className="text-gray-700 text-sm mt-1">{data.address}</Text>
-            </TouchableOpacity>
-          );
-        })}
+              <View className="flex-row items-center">
+                <Feather name="edit-3" size={16} color="#CF2526" />
+                <Text className="text-[#CF2526] text-xs font-semibold ml-1">Change</Text>
+              </View>
+            </View>
+            <Text className="text-gray-600 text-sm">
+              {deliveryDisplay || "Tap to set your delivery address"}
+            </Text>
+          </TouchableOpacity>
+        )}
 
         {/* PAYMENT METHODS */}
-        <Text className="text-xl font-bold mt-6 mb-4 text-gray-800">
-          Payment Method
-        </Text>
+        <Text className="text-xl font-bold mt-6 mb-4 text-gray-800">Payment Method</Text>
 
         {paymentOptions.map((item) => {
           const isSelected = selectedPayment === item.id;
@@ -759,7 +828,9 @@ const Checkout = () => {
 
               <View className="ml-3 flex-1">
                 <Text className="font-bold text-gray-700">{item.title}</Text>
-                {item.num ? <Text className="text-gray-500 text-xs">{item.num}</Text> : null}
+                {item.num ? (
+                  <Text className="text-gray-500 text-xs">{item.num}</Text>
+                ) : null}
               </View>
 
               {isSelected ? (
@@ -781,7 +852,10 @@ const Checkout = () => {
                   selected={isSelected}
                   onPress={() => {
                     if (item.type === "disabled") {
-                      Alert.alert("Coming Soon", "This payment method is not available now.");
+                      Alert.alert(
+                        "Coming Soon",
+                        "This payment method is not available now."
+                      );
                     }
                     setSelectedPayment(item.id);
                   }}
@@ -795,6 +869,30 @@ const Checkout = () => {
         <View className="bg-white rounded-2xl p-4 mb-6 border border-gray-100">
           <Text className="text-lg font-bold mb-4">Order Summary</Text>
 
+          {cart.map((item) => (
+            <View
+              key={`${item.id}_${item.type || "menu"}`}
+              className="flex-row items-center py-3 border-b border-gray-100"
+            >
+              <Image
+                source={getCartItemImage(item)}
+                className="w-14 h-14 rounded-lg"
+                resizeMode="cover"
+              />
+              <View className="flex-1 ml-3">
+                <Text className="font-semibold text-gray-800" numberOfLines={1}>
+                  {item.name}
+                </Text>
+                <Text className="text-gray-500 text-xs mt-0.5">
+                  Qty {item.quantity} × Rs. {Number(item.price).toFixed(0)}
+                </Text>
+              </View>
+              <Text className="font-bold text-[#CF2526]">
+                Rs. {(Number(item.price) * item.quantity).toFixed(0)}
+              </Text>
+            </View>
+          ))}
+
           <View className="flex-row justify-between items-center py-3 border-b border-dashed border-gray-300">
             <Text className="text-gray-700">Subtotal</Text>
             <Text className="text-gray-700">Rs. {subtotal.toFixed(2)}</Text>
@@ -805,7 +903,7 @@ const Checkout = () => {
             <Text className="text-gray-700">Rs. {deliveryFee.toFixed(2)}</Text>
           </View>
 
-          <View className="flex-row justify-between items-center py-3 ">
+          <View className="flex-row justify-between items-center py-3">
             <Text className="text-gray-700">Discount (5%)</Text>
             <Text className="text-gray-700">- Rs. {discount.toFixed(2)}</Text>
           </View>
@@ -828,51 +926,17 @@ const Checkout = () => {
             {loading && (
               <ActivityIndicator color="#fff" size="small" style={{ marginRight: 8 }} />
             )}
-            <Text className="text-white text-lg font-bold">Pay</Text>
+            <Text className="text-white text-lg font-bold">
+              {loading ? "Placing Order..." : "Pay"}
+            </Text>
           </TouchableOpacity>
         </View>
       </ScrollView>
-
-      {/* MODAL */}
-      <Modal visible={modalVisible} transparent animationType="slide">
-        <View className="flex-1 justify-center items-center bg-black/40 px-4">
-          <View className="bg-white rounded-2xl p-5 w-full">
-            <Formik
-              initialValues={editingAddress === "home" ? home : office}
-              onSubmit={handleSaveAddress}
-            >
-              {({ handleChange, handleSubmit, values }) => (
-                <>
-                  <TextInput
-                    className="border p-3 rounded-xl mb-3"
-                    value={values.phone}
-                    onChangeText={handleChange("phone")}
-                  />
-                  <TextInput
-                    className="border p-3 rounded-xl mb-3"
-                    value={values.address}
-                    onChangeText={handleChange("address")}
-                    multiline
-                  />
-                  <TouchableOpacity
-                    onPress={handleSubmit}
-                    className="bg-[#CF2526] p-3 rounded-full"
-                  >
-                    <Text className="text-white text-center">Save</Text>
-                  </TouchableOpacity>
-                </>
-              )}
-            </Formik>
-          </View>
-        </View>
-      </Modal>
     </SafeAreaView>
   );
 };
 
 export default Checkout;
-
-
 
 
 

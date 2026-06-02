@@ -22,16 +22,18 @@ import { getImage } from "../../utils/imageMap";
 import home1 from "../../assets/images/home1.png";
 import logo from "../../assets/images/logo.png";
 import locationicon from "../../assets/images/locationicon.png";
-import homelocationicon from '../../assets/images/homelocationicon.png';
 import deliveryicon from "../../assets/images/deliveryicon.png";
 import { Fonts } from "../../constants/Typography";
+import LocationBar from "../../components/common/LocationBar";
+import { useLocation } from "../../store/locationContext";
+import SlidingCategoryTabs from "../../components/menu/SlidingCategoryTabs";
 
 const { width: screenWidth, height: screenHeight } = Dimensions.get("window");
 
 export default function Home() {
   const router = useRouter();
+  const { orderType, setOrderType } = useLocation();
   const [selectedCategory, setSelectedCategory] = useState('all');
-  const [orderType, setOrderType] = useState('delivery');
   const [menuItemsData, setMenuItemsData] = useState(menuItems);
   const [loading, setLoading] = useState(false);
   const [animationKey, setAnimationKey] = useState(0);
@@ -346,27 +348,8 @@ export default function Home() {
             {/* Top Navigation Bar */}
             <View className="flex-row items-center justify-between px-5 py-3 mb-2">
               {/* Location */}
-              <View className="flex-row items-center flex-1">
-                <Image
-                  source={homelocationicon}
-                  className="w-7 h-7 mr-1"
-                  resizeMode="contain"
-                  style={{ tintColor: '#FFFFFF' }}
-                />
-                <View>
-                  <Text
-                    className="text-white font-bold text-sm"
-                    style={{ fontFamily: Fonts.Poppins.SemiBold }}
-                  >
-                    Home
-                  </Text>
-                  <Text
-                    className="text-white/95 text-xs"
-                    style={{ fontFamily: Fonts.Poppins.Regular }}
-                  >
-                    Pakistan
-                  </Text>
-                </View>
+              <View className="flex-1">
+                <LocationBar variant="dark" />
               </View>
 
               {/* Logo - Centered */}
@@ -510,7 +493,7 @@ export default function Home() {
                 <View className="flex-row justify-center" style={{ gap: 18 }}>
                   {/* Pick Up Button */}
                   <TouchableOpacity
-                    onPress={() => setOrderType('pickup')}
+                    onPress={() => setOrderType("pickup")}
                     className={`flex-row items-center justify-center py-3.5 px-8 rounded-full ${
                       orderType === 'pickup' 
                         ? 'bg-white border-2 border-gray-50' 
@@ -538,14 +521,14 @@ export default function Home() {
                       }`}
                       style={{ fontFamily: Fonts.Urbanist.Bold }}
                     >
-                      Pick Up
+                      Home
                     </Text>
                   </TouchableOpacity>
 
                   {/* Delivery Button */}
                   <TouchableOpacity
                     onPress={() => {
-                      setOrderType('delivery');
+                      setOrderType("delivery");
                       router.push("/delivery");
                     }}
                     className={`flex-row items-center justify-center py-3.5 px-8 rounded-full ${
@@ -620,42 +603,12 @@ export default function Home() {
               <View className="mt-2 w-24 h-[3.5px] bg-[#D42129] rounded-full" />
             </View>
             
-            {/* Category Tabs Section */}
-            <View className="mb-7">
-              <FlatList
-                data={categories}
-                renderItem={({ item }) => (
-                  <TouchableOpacity
-                    onPress={() => handleCategoryChange(item.id)}
-                    className={`px-7 py-3.5 rounded-full items-center justify-center ${
-                      selectedCategory === item.id 
-                        ? 'bg-red-600' 
-                        : 'bg-white border-2 border-gray-200'
-                    }`}
-                    style={{
-                      marginRight: 12,
-                      minWidth: 118,
-                    }}
-                  >
-                    <Text
-                      className={`font-bold text-[12px] ${
-                        selectedCategory === item.id 
-                          ? 'text-white' 
-                          : 'text-gray-700'
-                      }`}
-                      style={{ fontFamily: Fonts.Poppins.Bold }}
-                      numberOfLines={1}
-                    >
-                      {item.name}
-                    </Text>
-                  </TouchableOpacity>
-                )}
-                keyExtractor={(item) => item.id}
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={{ paddingHorizontal: 24, paddingBottom: 5 }}
-              />
-            </View>
+            <SlidingCategoryTabs
+              categories={categories}
+              selectedCategory={selectedCategory}
+              onSelectCategory={handleCategoryChange}
+              pillStyle="home"
+            />
 
             {searchQuery.trim() && (
               <Animatable.View 

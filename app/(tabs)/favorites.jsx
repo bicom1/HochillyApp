@@ -1,249 +1,304 @@
 import {
   View,
   Text,
-  FlatList,
   TouchableOpacity,
-  RefreshControl,
+  ScrollView,
   Image,
-  ActivityIndicator,
   Alert,
 } from "react-native";
-import React, { useEffect, useState } from "react";
+import React from "react";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useRouter } from "expo-router";
-import {
-  collection,
-  getDocs,
-  query,
-  where,
-  doc,
-  setDoc,
-  deleteDoc,
-  getDoc,
-} from "firebase/firestore";
-import { db } from "../../config/firebaseConfig";
-import AsyncStorage from "@react-native-async-storage/async-storage";
 import Ionicons from "@expo/vector-icons/Ionicons";
+import { useRouter } from "expo-router";
+import { useCart } from "../../store/cartContext";
+import { useToast } from "../../store/toastContext";
+import { getCartItemImage, getOrderItemImage } from "../../utils/cartHelpers";
 
-const Favorites = () => {
-  const [favorites, setFavorites] = useState([]);
-  const [loading, setLoading] = useState(true);
+const formatDateTime = (iso) => {
+  if (!iso) return "";
+  const d = new Date(iso);
+  return d.toLocaleString("en-PK", {
+    day: "numeric",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+};
+
+export default function CartTab() {
   const router = useRouter();
+  const {
+    cart,
+    removeFromCart,
+    incrementQuantity,
+    decrementQuantity,
+    getCartItemCount,
+    getCartTotal,
+    isLoading,
+    lastPlacedOrder,
+    dismissPlacedOrder,
+  } = useCart();
+  const { showError, showInfo } = useToast();
 
-  useEffect(() => {
-    fetchFavorites();
-  }, []);
+  const menuItems = cart.filter((item) => item.type === "menu" || !item.type);
+  const sideItems = cart.filter((item) => item.type === "side");
 
-  const fetchFavorites = async () => {
-    try {
-      setLoading(true);
-      const userEmail = await AsyncStorage.getItem("userEmail");
-      
-      if (!userEmail) {
-        setLoading(false);
-        return;
-      }
+  const handleRemoveItem = (item) => {
+    Alert.alert("Remove Item", `Remove ${item.name} from cart?`, [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Remove",
+        style: "destructive",
+        onPress: () => removeFromCart(item.id, item.type),
+      },
+    ]);
+  };
 
-      // Get user's favorite restaurants from Firestore
-      const favoritesRef = collection(db, "favorites");
-      const favoritesQuery = query(
-        favoritesRef,
-        where("userEmail", "==", userEmail)
-      );
-      const favoritesSnapshot = await getDocs(favoritesQuery);
+  const handleCheckout = () => {
+    if (cart.length === 0) {
+      showError("Add items to cart first");
+      return;
+    }
+    router.push("/checkout");
+  };
 
-      const favoriteRestaurantIds = [];
-      favoritesSnapshot.forEach((doc) => {
-        const data = doc.data();
-        if (data.restaurantId) {
-          favoriteRestaurantIds.push(data.restaurantId);
-        }
-      });
-
-      // Fetch restaurant details
-      if (favoriteRestaurantIds.length > 0) {
-        const restaurantsRef = collection(db, "restaurants");
-        const restaurantsSnapshot = await getDocs(restaurantsRef);
-        
-        const favoriteRestaurants = [];
-        restaurantsSnapshot.forEach((doc) => {
-          if (favoriteRestaurantIds.includes(doc.id)) {
-            favoriteRestaurants.push({
-              id: doc.id,
-              ...doc.data(),
-            });
-          }
-        });
-        
-        setFavorites(favoriteRestaurants);
-      } else {
-        setFavorites([]);
-      }
-    } catch (error) {
-      console.error("Fetch favorites error:", error);
-      Alert.alert("Error", "Failed to load favorites. Please try again.");
-    } finally {
-      setLoading(false);
+  const handleQuantityChange = (item, action) => {
+    if (action === "increment") {
+      incrementQuantity(item.id, item.type);
+      showInfo(`${item.name}: ${item.quantity + 1}`);
+    } else {
+      decrementQuantity(item.id, item.type);
     }
   };
 
-  const removeFavorite = async (restaurantId) => {
-    try {
-      const userEmail = await AsyncStorage.getItem("userEmail");
-      if (!userEmail) return;
+  const renderCartItem = (item) => {
+    const lineTotal = (parseFloat(item.price) || 0) * (item.quantity || 1);
+    return (
+      <View
+        key={`${item.id}_${item.type || "menu"}`}
+        className="bg-white rounded-2xl p-4 mb-3 flex-row items-center border border-gray-100"
+        style={{
+          shadowColor: "#000",
+          shadowOffset: { width: 0, height: 2 },
+          shadowOpacity: 0.06,
+          shadowRadius: 6,
+          elevation: 2,
+        }}
+      >
+        <Image
+          source={getCartItemImage(item)}
+          className="w-[80px] h-[80px] rounded-xl"
+          resizeMode="cover"
+        />
 
-      // Find and delete the favorite document
-      const favoritesRef = collection(db, "favorites");
-      const favoritesQuery = query(
-        favoritesRef,
-        where("userEmail", "==", userEmail),
-        where("restaurantId", "==", restaurantId)
-      );
-      const favoritesSnapshot = await getDocs(favoritesQuery);
+        <View className="flex-1 ml-3 justify-center">
+          <Text className="text-black font-bold text-base" numberOfLines={2}>
+            {item.name}
+          </Text>
+          {item.category ? (
+            <Text className="text-gray-400 text-xs mt-0.5">{item.category}</Text>
+          ) : null}
+          <Text className="text-[#CF2526] font-semibold text-sm mt-1">
+            Rs. {Number(item.price).toFixed(0)} each
+          </Text>
+          <Text className="text-gray-600 text-xs mt-0.5">
+            Line total: Rs. {lineTotal.toFixed(0)}
+          </Text>
+        </View>
 
-      favoritesSnapshot.forEach(async (docSnap) => {
-        await deleteDoc(doc(db, "favorites", docSnap.id));
-      });
-
-      // Update local state
-      setFavorites(favorites.filter((fav) => fav.id !== restaurantId));
-      Alert.alert("Success", "Restaurant removed from favorites");
-    } catch (error) {
-      console.error("Remove favorite error:", error);
-      Alert.alert("Error", "Failed to remove favorite. Please try again.");
-    }
-  };
-
-  const handleRemoveFavorite = (restaurant) => {
-    Alert.alert(
-      "Remove Favorite",
-      `Remove ${restaurant.name} from favorites?`,
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Remove",
-          style: "destructive",
-          onPress: () => removeFavorite(restaurant.id),
-        },
-      ]
+        <View className="items-end justify-between ml-2">
+          <TouchableOpacity onPress={() => handleRemoveItem(item)} className="p-1">
+            <Ionicons name="trash-outline" size={22} color="#9CA3AF" />
+          </TouchableOpacity>
+          <View className="flex-row items-center mt-3 bg-gray-50 rounded-full px-1">
+            <TouchableOpacity
+              onPress={() => handleQuantityChange(item, "decrement")}
+              className="p-2"
+            >
+              <Ionicons name="remove" size={18} color="#000" />
+            </TouchableOpacity>
+            <Text className="text-black px-2 font-bold text-sm min-w-[24px] text-center">
+              {item.quantity}
+            </Text>
+            <TouchableOpacity
+              onPress={() => handleQuantityChange(item, "increment")}
+              className="p-2"
+            >
+              <Ionicons name="add" size={18} color="#000" />
+            </TouchableOpacity>
+          </View>
+        </View>
+      </View>
     );
   };
 
-  const renderRestaurant = ({ item }) => (
-    <TouchableOpacity
-      onPress={() => router.push(`/restaurant/${item.name}`)}
-      className="bg-[#474747] rounded-xl p-4 mb-3 mx-4 flex-row"
-    >
-      <Image
-        source={{ uri: item.image || "https://via.placeholder.com/150" }}
-        className="w-24 h-24 rounded-lg mr-3"
-        resizeMode="cover"
-      />
-      <View className="flex-1">
-        <View className="flex-row justify-between items-start mb-2">
-          <Text className="text-white text-lg font-bold flex-1 mr-2">
-            {item.name}
-          </Text>
-          <TouchableOpacity
-            onPress={(e) => {
-              e.stopPropagation();
-              handleRemoveFavorite(item);
-            }}
-            className="p-2"
+  const renderPlacedOrder = () => {
+    if (!lastPlacedOrder?.items?.length) return null;
+    const items = lastPlacedOrder.items;
+
+    return (
+      <View className="mb-6">
+        <View className="bg-[#E8F5E9] rounded-2xl p-4 mb-4 flex-row items-center">
+          <View className="bg-[#22C55E] w-10 h-10 rounded-full items-center justify-center">
+            <Ionicons name="checkmark" size={24} color="#fff" />
+          </View>
+          <View className="flex-1 ml-3">
+            <Text className="text-[#166534] font-bold text-base">Order placed!</Text>
+            <Text className="text-[#166534] text-xs mt-0.5">
+              {lastPlacedOrder.orderNumber} · {formatDateTime(lastPlacedOrder.createdAt)}
+            </Text>
+          </View>
+        </View>
+
+        <Text className="text-gray-700 font-bold text-sm mb-3 uppercase tracking-wide">
+          Your order
+        </Text>
+
+        {items.map((item, idx) => (
+          <View
+            key={`placed_${item.id}_${idx}`}
+            className="bg-white rounded-2xl p-4 mb-3 flex-row items-center border border-gray-100"
           >
-            <Ionicons name="heart" size={24} color="#f49b33" />
+            <Image
+              source={getOrderItemImage(item)}
+              className="w-[80px] h-[80px] rounded-xl"
+              resizeMode="cover"
+            />
+            <View className="flex-1 ml-3">
+              <Text className="text-black font-bold text-base" numberOfLines={2}>
+                {item.name}
+              </Text>
+              <Text className="text-gray-500 text-xs mt-1">
+                Qty {item.quantity || 1} × Rs. {Number(item.price || 0).toFixed(0)}
+              </Text>
+            </View>
+            <Text className="text-[#CF2526] font-bold">
+              Rs. {((item.price || 0) * (item.quantity || 1)).toFixed(0)}
+            </Text>
+          </View>
+        ))}
+
+        <View className="bg-white rounded-2xl p-4 mb-3 border border-gray-100">
+          <View className="flex-row justify-between">
+            <Text className="text-gray-600">Total paid</Text>
+            <Text className="text-[#CF2526] font-bold text-lg">
+              Rs. {Number(lastPlacedOrder.totalAmount || 0).toFixed(0)}
+            </Text>
+          </View>
+          <Text className="text-gray-500 text-xs mt-2" numberOfLines={2}>
+            Delivered to: {lastPlacedOrder.address || "—"}
+          </Text>
+        </View>
+
+        <View className="flex-row gap-3">
+          <TouchableOpacity
+            onPress={() =>
+              router.push({
+                pathname: "/settings/DeliveryTracker",
+                params: { orderId: lastPlacedOrder.id },
+              })
+            }
+            className="flex-1 bg-[#CF2526] py-3 rounded-xl items-center"
+          >
+            <Text className="text-white font-bold">Track order</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            onPress={() => dismissPlacedOrder()}
+            className="flex-1 bg-gray-100 py-3 rounded-xl items-center"
+          >
+            <Text className="text-gray-800 font-bold">Order again</Text>
           </TouchableOpacity>
         </View>
-        <View className="flex-row items-center mb-2">
-          <Ionicons name="location-outline" size={16} color="#f49b33" />
-          <Text className="text-white/70 text-sm ml-1 flex-1" numberOfLines={1}>
-            {item.address || "Address not available"}
-          </Text>
-        </View>
-        <View className="flex-row items-center">
-          <Ionicons name="time-outline" size={16} color="#f49b33" />
-          <Text className="text-white/70 text-sm ml-1">
-            {item.opening} - {item.closing}
-          </Text>
-        </View>
-        <TouchableOpacity
-          className="bg-[#f49b33] px-4 py-2 rounded-lg self-start mt-3"
-          onPress={(e) => {
-            e.stopPropagation();
-            router.push(`/restaurant/${item.name}`);
-          }}
-        >
-          <Text className="text-white font-bold">View Menu</Text>
-        </TouchableOpacity>
       </View>
-    </TouchableOpacity>
-  );
+    );
+  };
 
-  const renderEmptyState = () => (
-    <View className="flex-1 justify-center items-center px-6 py-16">
-      <View className="bg-[#474747] p-8 rounded-2xl items-center">
-        <View className="bg-[#f49b33]/20 p-6 rounded-full mb-4">
-          <Ionicons name="heart-outline" size={60} color="#f49b33" />
-        </View>
-        <Text className="text-white text-xl font-bold mb-2">
-          No Favorites Yet
-        </Text>
-        <Text className="text-white/70 text-center mb-6">
-          Add restaurants to your favorites to quickly access them later
-        </Text>
-        <TouchableOpacity
-          onPress={() => router.push("/(tabs)/home")}
-          className="bg-[#f49b33] px-6 py-3 rounded-lg"
-        >
-          <Text className="text-white font-bold">Browse Restaurants</Text>
-        </TouchableOpacity>
-      </View>
-    </View>
-  );
-
-  if (loading && !favorites.length) {
+  if (isLoading) {
     return (
-      <SafeAreaView className="flex-1 justify-center items-center bg-[#2b2b2b]">
-        <ActivityIndicator size="large" color="#f49b33" />
-        <Text className="text-white mt-4">Loading favorites...</Text>
+      <SafeAreaView className="flex-1 bg-[#F8F8F8] items-center justify-center">
+        <Text className="text-gray-600">Loading cart...</Text>
       </SafeAreaView>
     );
   }
 
+  const showPlacedOnly = cart.length === 0 && lastPlacedOrder?.items?.length > 0;
+
   return (
-    <SafeAreaView className="flex-1 bg-[#2b2b2b]">
-      <View className="px-4 pt-4 pb-2">
-        <Text className="text-white text-2xl font-bold mb-1">
-          Favorite Restaurants
+    <SafeAreaView className="flex-1 bg-[#F8F8F8]">
+      <View className="px-5 py-4 bg-white border-b border-gray-100">
+        <Text className="text-black text-xl font-bold text-center">
+          {showPlacedOnly ? "Your Order" : "Your Cart"}
         </Text>
-        <Text className="text-white/70">
-          {favorites.length} {favorites.length === 1 ? "restaurant" : "restaurants"}
-        </Text>
+        {!showPlacedOnly && (
+          <Text className="text-gray-500 text-sm text-center mt-1">
+            {getCartItemCount()} {getCartItemCount() === 1 ? "item" : "items"}
+            {cart.length > 0 ? ` · Rs. ${getCartTotal().toFixed(0)}` : ""}
+          </Text>
+        )}
       </View>
 
-      <FlatList
-        data={favorites}
-        onRefresh={fetchFavorites}
-        refreshing={loading}
-        refreshControl={
-          <RefreshControl
-            refreshing={loading}
-            onRefresh={fetchFavorites}
-            tintColor="#f49b33"
-          />
-        }
-        keyExtractor={(item) => item.id}
-        renderItem={renderRestaurant}
-        ListEmptyComponent={renderEmptyState}
-        contentContainerStyle={{
-          paddingTop: 16,
-          paddingBottom: 20,
-          flexGrow: 1,
-        }}
-      />
+      <ScrollView className="flex-1 px-4 pt-4" showsVerticalScrollIndicator={false}>
+        {showPlacedOnly ? (
+          renderPlacedOrder()
+        ) : cart.length === 0 ? (
+          <>
+            {lastPlacedOrder?.items?.length > 0 && renderPlacedOrder()}
+            {!lastPlacedOrder?.items?.length && (
+              <View className="items-center mt-16 px-6">
+                <View className="bg-white p-6 rounded-full mb-4">
+                  <Ionicons name="cart-outline" size={64} color="#CF2526" />
+                </View>
+                <Text className="text-black text-center text-lg font-bold">
+                  Your cart is empty
+                </Text>
+                <Text className="text-gray-400 text-center mt-2 mb-8">
+                  Browse the menu and add dishes — they will appear here with photos
+                </Text>
+                <TouchableOpacity
+                  onPress={() => router.push("/(tabs)/home")}
+                  className="bg-[#CF2526] px-8 py-3 rounded-full"
+                >
+                  <Text className="text-white font-bold">Browse Menu</Text>
+                </TouchableOpacity>
+              </View>
+            )}
+          </>
+        ) : (
+          <>
+            {menuItems.length > 0 && (
+              <View className="mb-2">
+                <Text className="text-gray-700 font-bold text-sm mb-3 uppercase tracking-wide">
+                  Menu items
+                </Text>
+                {menuItems.map(renderCartItem)}
+              </View>
+            )}
+            {sideItems.length > 0 && (
+              <View className="mb-4">
+                <Text className="text-gray-700 font-bold text-sm mb-3 uppercase tracking-wide">
+                  Add-ons
+                </Text>
+                {sideItems.map(renderCartItem)}
+              </View>
+            )}
+          </>
+        )}
+      </ScrollView>
+
+      {cart.length > 0 && (
+        <View className="p-4 bg-white border-t border-gray-100">
+          <View className="flex-row justify-between mb-3 px-1">
+            <Text className="text-gray-600 font-medium">Subtotal</Text>
+            <Text className="text-black font-bold">Rs. {getCartTotal().toFixed(0)}</Text>
+          </View>
+          <TouchableOpacity
+            onPress={handleCheckout}
+            className="bg-[#CF2526] py-4 rounded-2xl items-center"
+          >
+            <Text className="text-white font-bold text-lg">Proceed to Checkout</Text>
+          </TouchableOpacity>
+        </View>
+      )}
     </SafeAreaView>
   );
-};
-
-export default Favorites;
-
+}

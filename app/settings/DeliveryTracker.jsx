@@ -1,571 +1,10 @@
-// import React, { useEffect, useState } from "react";
-// import {
-//   View,
-//   Text,
-//   TouchableOpacity,
-//   Image,
-//   StyleSheet,
-//   Linking,
-//   ScrollView,
-//   Dimensions,
-// } from "react-native";
-// import { Ionicons } from "@expo/vector-icons";
-// import { useRouter, useLocalSearchParams } from "expo-router";
-// import { SafeAreaView } from "react-native-safe-area-context";
-// import deliverytracking from "../../assets/images/deliverytracking.png";
-
-// const { width } = Dimensions.get("window");
-
-// const DeliveryTracker = () => {
-//   const router = useRouter();
-//   const { order } = useLocalSearchParams();
-//   const orderData = order ? JSON.parse(order) : null;
-
-//   const [statusIndex, setStatusIndex] = useState(0);
-//   const steps = [
-//     { label: "Order", icon: "receipt-outline" },
-//     { label: "Pick up", icon: "basket-outline" },
-//     { label: "On Way", icon: "bicycle-outline" },
-//     { label: "Delivered", icon: "checkmark-circle-outline" },
-//   ];
-
-//   useEffect(() => {
-//     if (!orderData) return;
-
-//     switch (orderData.status) {
-//       case "pending":
-//         setStatusIndex(0);
-//         break;
-//       case "picked":
-//         setStatusIndex(1);
-//         break;
-//       case "onway":
-//         setStatusIndex(2);
-//         break;
-//       case "delivered":
-//         setStatusIndex(3);
-//         break;
-//       default:
-//         setStatusIndex(0);
-//     }
-//   }, [orderData?.status]);
-
-//   // Calculate estimated delivery time (add 30-45 mins to order time)
-//   const getEstimatedTime = () => {
-//     if (!orderData) return "";
-//     const orderTime = new Date(orderData.createdAt);
-//     const estimatedTime = new Date(orderTime.getTime() + 35 * 60000); // +35 minutes
-//     return estimatedTime.toLocaleTimeString([], {
-//       hour: "2-digit",
-//       minute: "2-digit",
-//       hour12: false,
-//     });
-//   };
-
-//   if (!orderData) {
-//     return (
-//       <SafeAreaView style={styles.container}>
-//         <View style={styles.errorContainer}>
-//           <Ionicons name="alert-circle-outline" size={64} color="#CF2526" />
-//           <Text style={styles.errorText}>No order data available</Text>
-//           <TouchableOpacity
-//             onPress={() => router.back()}
-//             style={styles.errorButton}
-//           >
-//             <Text style={styles.errorButtonText}>Go Back</Text>
-//           </TouchableOpacity>
-//         </View>
-//       </SafeAreaView>
-//     );
-//   }
-
-//   return (
-//     <SafeAreaView style={styles.container}>
-//       <ScrollView
-//         contentContainerStyle={styles.scrollContent}
-//         showsVerticalScrollIndicator={false}
-//       >
-//         {/* Header */}
-//         <View style={styles.header}>
-//           <TouchableOpacity
-//             onPress={() => router.back()}
-//             style={styles.backButton}
-//           >
-//             <Ionicons name="chevron-back" size={26} color="#000" />
-//           </TouchableOpacity>
-
-//           <View style={styles.headerTitleContainer}>
-//             <Text style={styles.headerTitle}>Time Tracker</Text>
-//             <View style={styles.headerUnderline} />
-//           </View>
-
-//           {/* Placeholder for alignment */}
-//           <View style={styles.headerRight} />
-//         </View>
-
-//         {/* Logo */}
-//         <View style={styles.logoContainer}>
-//           <Image
-//             source={require("../../assets/images/logo.png")}
-//             style={styles.logo}
-//             resizeMode="contain"
-//           />
-//         </View>
-
-//         {/* Delivery Confirmed Card */}
-//         <View style={styles.confirmationCard}>
-//           <Text style={styles.confirmationTitle}>Delivery Confirmed</Text>
-//           <Text style={styles.confirmationDate}>
-//             {new Date(orderData.createdAt).toLocaleDateString("en-US", {
-//               month: "short",
-//               day: "numeric",
-//               year: "numeric",
-//             })}
-//           </Text>
-//           <Text style={styles.confirmationTime}>{getEstimatedTime()}</Text>
-//           <Text style={styles.confirmationSubtext}>
-//             Estimated Time To Arrival
-//           </Text>
-
-//           {/* Order Details */}
-//           <View style={styles.orderDetails}>
-//             <View style={styles.orderDetailRow}>
-//               <Text style={styles.orderDetailLabel}>Order ID:</Text>
-//               <Text style={styles.orderDetailValue}>
-//                 #{orderData.id || "N/A"}
-//               </Text>
-//             </View>
-//             {orderData.deliveryAddress && (
-//               <View style={styles.orderDetailRow}>
-//                 <Text style={styles.orderDetailLabel}>Delivery to:</Text>
-//                 <Text style={styles.orderDetailValue} numberOfLines={2}>
-//                   {orderData.deliveryAddress}
-//                 </Text>
-//               </View>
-//             )}
-//           </View>
-//         </View>
-
-//         {/* Delivery Status Section */}
-//         <View style={styles.statusSection}>
-//           <View style={styles.statusHeader}>
-//             <View>
-//               <Text style={styles.statusTitle}>Delivery Status</Text>
-//               <Text style={styles.statusSubtitle}>
-//                 {orderData.deliveryService || "Fast Delivery Service"}
-//               </Text>
-//             </View>
-//             <Image
-//               source={deliverytracking}
-//               style={styles.deliveryIcon}
-//               resizeMode="contain"
-//             />
-//           </View>
-
-//           {/* Progress Tracker */}
-//           <View style={styles.progressContainer}>
-//             {/* Background Line */}
-//             <View style={styles.progressLineBackground} />
-//             {/* Active Line */}
-//             <View
-//               style={[
-//                 styles.progressLineActive,
-//                 {
-//                   width: `${(statusIndex / (steps.length - 1)) * 100}%`,
-//                 },
-//               ]}
-//             />
-
-//             {/* Progress Nodes */}
-//             <View style={styles.progressNodes}>
-//               {steps.map((step, index) => (
-//                 <View key={index} style={styles.progressNode}>
-//                   {/* Outer Circle */}
-//                   <View
-//                     style={[
-//                       styles.nodeOuter,
-//                       {
-//                         borderColor:
-//                           index <= statusIndex ? "#CF2526" : "#E5E5E5",
-//                       },
-//                     ]}
-//                   >
-//                     {/* Inner Circle or Icon */}
-//                     {index <= statusIndex && (
-//                       <View style={styles.nodeInner} />
-//                     )}
-//                   </View>
-
-//                   {/* Step Label */}
-//                   <Text
-//                     style={[
-//                       styles.stepLabel,
-//                       {
-//                         fontWeight: index <= statusIndex ? "600" : "400",
-//                         color: index <= statusIndex ? "#000" : "#999",
-//                       },
-//                     ]}
-//                   >
-//                     {step.label}
-//                   </Text>
-//                 </View>
-//               ))}
-//             </View>
-//           </View>
-
-//           {/* Current Status Message */}
-//           <View style={styles.statusMessage}>
-//             <Ionicons
-//               name={steps[statusIndex]?.icon || "information-circle-outline"}
-//               size={20}
-//               color="#CF2526"
-//             />
-//             <Text style={styles.statusMessageText}>
-//               {statusIndex === 0 && "Your order has been placed successfully"}
-//               {statusIndex === 1 && "Rider has picked up your order"}
-//               {statusIndex === 2 && "Your order is on the way"}
-//               {statusIndex === 3 && "Order delivered successfully!"}
-//             </Text>
-//           </View>
-//         </View>
-
-//         {/* Bottom Section */}
-//         <View style={styles.bottomSection}>
-//           {/* Thank You Button */}
-//           <TouchableOpacity
-//             style={styles.thankYouButton}
-//             activeOpacity={0.8}
-//           >
-//             <Text style={styles.thankYouButtonText}>
-//               Thanks for your patience
-//             </Text>
-//           </TouchableOpacity>
-
-//           {/* WhatsApp Support */}
-//           <TouchableOpacity
-//             onPress={() =>
-//               Linking.openURL(
-//                 "https://api.whatsapp.com/send/?phone=923318555546&text&type=phone_number&app_absent=0"
-//               )
-//             }
-//             style={styles.whatsappContainer}
-//             activeOpacity={0.7}
-//           >
-//             <View style={styles.whatsappTextContainer}>
-//               <Text style={styles.whatsappText}>
-//                 <Text style={styles.whatsappTextBold}>Need Help?</Text>
-//                 <Text style={styles.whatsappTextRegular}>
-//                   {" "}
-//                   Chat on WhatsApp
-//                 </Text>
-//               </Text>
-//               <View style={styles.whatsappUnderline} />
-//             </View>
-//             <Ionicons name="logo-whatsapp" size={18} color="#25D366" />
-//           </TouchableOpacity>
-//         </View>
-//       </ScrollView>
-//     </SafeAreaView>
-//   );
-// };
-
-// const styles = StyleSheet.create({
-//   container: {
-//     flex: 1,
-//     backgroundColor: "#FFFFFF",
-//   },
-//   scrollContent: {
-//     flexGrow: 1,
-//     paddingBottom: 20,
-//   },
-//   // Header Styles
-//   header: {
-//     flexDirection: "row",
-//     alignItems: "center",
-//     justifyContent: "space-between",
-//     paddingHorizontal: 20,
-//     paddingTop: 16,
-//     paddingBottom: 12,
-//   },
-//   backButton: {
-//     width: 40,
-//     height: 40,
-//     backgroundColor: "#FFFFFF",
-//     borderRadius: 20,
-//     alignItems: "center",
-//     justifyContent: "center",
-//     shadowColor: "#000",
-//     shadowOffset: { width: 0, height: 2 },
-//     shadowOpacity: 0.1,
-//     shadowRadius: 4,
-//     elevation: 3,
-//   },
-//   headerTitleContainer: {
-//     alignItems: "center",
-//   },
-//   headerTitle: {
-//     fontSize: 20,
-//     fontWeight: "bold",
-//     fontStyle: "italic",
-//     color: "#000",
-//   },
-//   headerUnderline: {
-//     height: 2,
-//     width: 80,
-//     backgroundColor: "#CF2526",
-//     marginTop: 4,
-//   },
-//   headerRight: {
-//     width: 40,
-//   },
-//   // Logo Styles
-//   logoContainer: {
-//     alignItems: "center",
-//     marginTop: 16,
-//   },
-//   logo: {
-//     width: 128,
-//     height: 80,
-//   },
-//   // Confirmation Card Styles
-//   confirmationCard: {
-//     marginHorizontal: 20,
-//     marginTop: 24,
-//     backgroundColor: "#FFFFFF",
-//     borderRadius: 16,
-//     padding: 24,
-//     alignItems: "center",
-//     borderWidth: 1,
-//     borderColor: "#F0F0F0",
-//     shadowColor: "#000",
-//     shadowOffset: { width: 0, height: 2 },
-//     shadowOpacity: 0.08,
-//     shadowRadius: 8,
-//     elevation: 3,
-//   },
-//   confirmationTitle: {
-//     color: "#CF2526",
-//     fontWeight: "bold",
-//     fontSize: 22,
-//   },
-//   confirmationDate: {
-//     color: "#999",
-//     fontSize: 14,
-//     marginTop: 8,
-//   },
-//   confirmationTime: {
-//     color: "#CF2526",
-//     fontWeight: "800",
-//     fontSize: 40,
-//     marginTop: 8,
-//   },
-//   confirmationSubtext: {
-//     color: "#666",
-//     fontSize: 13,
-//     marginTop: 4,
-//   },
-//   orderDetails: {
-//     marginTop: 20,
-//     paddingTop: 20,
-//     borderTopWidth: 1,
-//     borderTopColor: "#F0F0F0",
-//     width: "100%",
-//   },
-//   orderDetailRow: {
-//     flexDirection: "row",
-//     justifyContent: "space-between",
-//     marginBottom: 8,
-//   },
-//   orderDetailLabel: {
-//     fontSize: 13,
-//     color: "#666",
-//     fontWeight: "500",
-//   },
-//   orderDetailValue: {
-//     fontSize: 13,
-//     color: "#000",
-//     fontWeight: "600",
-//     flex: 1,
-//     textAlign: "right",
-//     marginLeft: 8,
-//   },
-//   // Status Section Styles
-//   statusSection: {
-//     marginTop: 32,
-//     paddingHorizontal: 20,
-//   },
-//   statusHeader: {
-//     flexDirection: "row",
-//     alignItems: "center",
-//     justifyContent: "space-between",
-//     marginBottom: 16,
-//   },
-//   statusTitle: {
-//     fontSize: 18,
-//     fontWeight: "bold",
-//     color: "#000",
-//   },
-//   statusSubtitle: {
-//     fontSize: 13,
-//     color: "#666",
-//     marginTop: 4,
-//   },
-//   deliveryIcon: {
-//     width: 64,
-//     height: 64,
-//   },
-//   // Progress Tracker Styles
-//   progressContainer: {
-//     marginTop: 24,
-//     position: "relative",
-//     paddingHorizontal: 8,
-//   },
-//   progressLineBackground: {
-//     position: "absolute",
-//     left: 20,
-//     right: 20,
-//     top: 11,
-//     height: 2,
-//     backgroundColor: "#E5E5E5",
-//     zIndex: 0,
-//   },
-//   progressLineActive: {
-//     position: "absolute",
-//     left: 20,
-//     top: 11,
-//     height: 2,
-//     backgroundColor: "#CF2526",
-//     zIndex: 1,
-//   },
-//   progressNodes: {
-//     flexDirection: "row",
-//     justifyContent: "space-between",
-//     alignItems: "flex-start",
-//     zIndex: 2,
-//   },
-//   progressNode: {
-//     flex: 1,
-//     alignItems: "center",
-//   },
-//   nodeOuter: {
-//     width: 24,
-//     height: 24,
-//     borderRadius: 12,
-//     borderWidth: 2,
-//     alignItems: "center",
-//     justifyContent: "center",
-//     backgroundColor: "#FFFFFF",
-//   },
-//   nodeInner: {
-//     width: 12,
-//     height: 12,
-//     borderRadius: 6,
-//     backgroundColor: "#CF2526",
-//   },
-//   stepLabel: {
-//     marginTop: 8,
-//     fontSize: 12,
-//     textAlign: "center",
-//   },
-//   // Status Message Styles
-//   statusMessage: {
-//     flexDirection: "row",
-//     alignItems: "center",
-//     marginTop: 24,
-//     padding: 16,
-//     backgroundColor: "#FFF5F5",
-//     borderRadius: 12,
-//     borderLeftWidth: 3,
-//     borderLeftColor: "#CF2526",
-//   },
-//   statusMessageText: {
-//     marginLeft: 12,
-//     fontSize: 14,
-//     color: "#333",
-//     flex: 1,
-//     fontWeight: "500",
-//   },
-//   // Bottom Section Styles
-//   bottomSection: {
-//     marginTop: "auto",
-//     paddingHorizontal: 20,
-//     paddingTop: 32,
-//     paddingBottom: 16,
-//   },
-//   thankYouButton: {
-//     backgroundColor: "#CF2526",
-//     borderRadius: 25,
-//     paddingVertical: 16,
-//     alignItems: "center",
-//     justifyContent: "center",
-//     shadowColor: "#CF2526",
-//     shadowOffset: { width: 0, height: 4 },
-//     shadowOpacity: 0.3,
-//     shadowRadius: 5,
-//     elevation: 5,
-//   },
-//   thankYouButtonText: {
-//     color: "#FFFFFF",
-//     fontWeight: "bold",
-//     fontSize: 16,
-//   },
-//   whatsappContainer: {
-//     flexDirection: "row",
-//     justifyContent: "center",
-//     alignItems: "center",
-//     marginTop: 16,
-//     paddingVertical: 8,
-//   },
-//   whatsappTextContainer: {
-//     alignItems: "center",
-//     marginRight: 6,
-//   },
-//   whatsappText: {
-//     fontSize: 14,
-//   },
-//   whatsappTextBold: {
-//     color: "#CF2526",
-//     fontWeight: "600",
-//   },
-//   whatsappTextRegular: {
-//     color: "#666",
-//     fontWeight: "400",
-//   },
-//   whatsappUnderline: {
-//     height: 1,
-//     backgroundColor: "#CF2526",
-//     width: "100%",
-//     marginTop: 2,
-//   },
-//   // Error State Styles
-//   errorContainer: {
-//     flex: 1,
-//     justifyContent: "center",
-//     alignItems: "center",
-//     paddingHorizontal: 40,
-//   },
-//   errorText: {
-//     fontSize: 18,
-//     color: "#666",
-//     marginTop: 16,
-//     textAlign: "center",
-//   },
-//   errorButton: {
-//     marginTop: 24,
-//     backgroundColor: "#CF2526",
-//     paddingHorizontal: 32,
-//     paddingVertical: 12,
-//     borderRadius: 25,
-//   },
-//   errorButtonText: {
-//     color: "#FFFFFF",
-//     fontWeight: "bold",
-//     fontSize: 16,
-//   },
-// });
-
-// export default DeliveryTracker;
-import React, { useEffect, useState } from "react";
+﻿import React, {
+  useEffect,
+  useState,
+  useRef,
+  useCallback,
+  useMemo,
+} from "react";
 import {
   View,
   Text,
@@ -573,478 +12,946 @@ import {
   Image,
   Linking,
   ScrollView,
+  ActivityIndicator,
   Animated,
+  Dimensions,
+  Platform,
+  StyleSheet,
+  StatusBar,
+  Alert,
 } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { useRouter, useLocalSearchParams } from "expo-router";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import MapView, { Marker, Polyline, PROVIDER_GOOGLE } from "react-native-maps";
+import * as Location from "expo-location";
+import { doc, onSnapshot, updateDoc } from "firebase/firestore";
+import { db } from "../../config/firebaseConfig";
+
+const GOOGLE_MAPS_API_KEY = "AIzaSyDkMhHIeqzP1r6OxHmNsTW8qq8faJJ4fRI";
+
+const HOUSE_OF_CHILLI = {
+  latitude: 33.6955375,
+  longitude: 73.0136001,
+  name: "House of Chilli",
+};
+
+const { width: SCREEN_W, height: SCREEN_H } = Dimensions.get("window");
+
+const C = {
+  brand: "#CF2526",
+  brandDark: "#A81E1F",
+  brandLight: "#FFF0F0",
+  brandMid: "#FFD6D6",
+  green: "#00A651",
+  greenLight: "#E6F7EE",
+  bg: "#F7F8FA",
+  white: "#FFFFFF",
+  text: "#1A1A2E",
+  textMid: "#5A5A72",
+  textLight: "#9B9BAD",
+  border: "#EBEBF0",
+  shadow: "#0000001A",
+};
+
+const STEPS = [
+  {
+    key: "pending",
+    label: "Order Placed",
+    desc: "Waiting for confirmation",
+    icon: "silverware-fork-knife",
+    lib: "mci",
+  },
+  {
+    key: "confirmed",
+    label: "Order Confirmed",
+    desc: "Restaurant accepted your order",
+    icon: "checkmark-circle",
+    lib: "ion",
+  },
+  {
+    key: "preparing",
+    label: "Being Prepared",
+    desc: "Chef is cooking your food",
+    icon: "chef-hat",
+    lib: "mci",
+  },
+  {
+    key: "ready",
+    label: "Ready for Pickup",
+    desc: "Packed and waiting for rider",
+    icon: "bag-handle",
+    lib: "ion",
+  },
+  {
+    key: "out_for_delivery",
+    label: "On the Way",
+    desc: "Rider is heading to you",
+    icon: "bicycle",
+    lib: "ion",
+  },
+  {
+    key: "delivered",
+    label: "Delivered!",
+    desc: "Enjoy your meal ðŸŽ‰",
+    icon: "home",
+    lib: "ion",
+  },
+];
+
+const STATUS_INDEX_MAP = STEPS.reduce((acc, s, i) => {
+  acc[s.key] = i;
+  return acc;
+}, {});
+
+const normaliseStatus = (raw) => {
+  if (!raw) return "pending";
+  const s = raw
+    .trim()
+    .toLowerCase()
+    .replace(/([a-z])([A-Z])/g, "$1_$2")
+    .replace(/[\s-]+/g, "_");
+  if (STATUS_INDEX_MAP[s] !== undefined) return s;
+  const aliases = {
+    order_placed: "pending",
+    place: "pending",
+    confirm: "confirmed",
+    accept: "confirmed",
+    accepted: "confirmed",
+    prepare: "preparing",
+    cooking: "preparing",
+    ready_for_pickup: "ready",
+    picked_up: "ready",
+    on_the_way: "out_for_delivery",
+    on_way: "out_for_delivery",
+    delivering: "out_for_delivery",
+    deliver: "delivered",
+    complete: "delivered",
+    completed: "delivered",
+    done: "delivered",
+  };
+  return aliases[s] || "pending";
+};
+
+// â”€â”€ MAP STYLE â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+const MAP_STYLE = [
+  { elementType: "geometry", stylers: [{ color: "#f8f8f8" }] },
+  { elementType: "labels.icon", stylers: [{ visibility: "off" }] },
+  { elementType: "labels.text.fill", stylers: [{ color: "#757575" }] },
+  { elementType: "labels.text.stroke", stylers: [{ color: "#f8f8f8" }] },
+  { featureType: "poi", elementType: "geometry", stylers: [{ color: "#eeeeee" }] },
+  { featureType: "poi.park", elementType: "geometry", stylers: [{ color: "#e8f5e9" }] },
+  { featureType: "road", elementType: "geometry", stylers: [{ color: "#ffffff" }] },
+  { featureType: "road.highway", elementType: "geometry", stylers: [{ color: "#f0f0f0" }] },
+  { featureType: "transit.line", elementType: "geometry", stylers: [{ color: "#e0e0e0" }] },
+  { featureType: "water", elementType: "geometry", stylers: [{ color: "#c8dce8" }] },
+];
+
+// â”€â”€ HELPERS â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+const extractOrderId = (o) =>
+  o?.id || o?.orderId || o?._id || o?.docId || o?.firestoreId || null;
+
+const parseFirestoreDate = (raw) => {
+  if (!raw) return null;
+  if (typeof raw.toDate === "function") return raw.toDate();
+  if (raw?.seconds) return new Date(raw.seconds * 1000);
+  const d = new Date(raw);
+  return isNaN(d.getTime()) ? null : d;
+};
+
+const decodePolyline = (enc) => {
+  const poly = [];
+  let i = 0, lat = 0, lng = 0;
+  while (i < enc.length) {
+    let b, s = 0, r = 0;
+    do { b = enc.charCodeAt(i++) - 63; r |= (b & 0x1f) << s; s += 5; } while (b >= 0x20);
+    lat += r & 1 ? ~(r >> 1) : r >> 1; s = 0; r = 0;
+    do { b = enc.charCodeAt(i++) - 63; r |= (b & 0x1f) << s; s += 5; } while (b >= 0x20);
+    lng += r & 1 ? ~(r >> 1) : r >> 1;
+    poly.push({ latitude: lat / 1e5, longitude: lng / 1e5 });
+  }
+  return poly;
+};
+
+const fetchRoute = async (origin, dest) => {
+  if (!origin || !dest) return null;
+  try {
+    const r = await fetch(
+      `https://maps.googleapis.com/maps/api/directions/json?origin=${origin.latitude},${origin.longitude}&destination=${dest.latitude},${dest.longitude}&mode=driving&key=${GOOGLE_MAPS_API_KEY}`
+    );
+    const d = await r.json();
+    if (d.routes?.length > 0)
+      return decodePolyline(d.routes[0].overview_polyline.points);
+  } catch (e) {
+    console.warn("[Route]", e.message);
+  }
+  return null;
+};
+
+const reverseGeocode = async ({ latitude, longitude }) => {
+  try {
+    const r = await fetch(
+      `https://maps.googleapis.com/maps/api/geocode/json?latlng=${latitude},${longitude}&key=${GOOGLE_MAPS_API_KEY}`
+    );
+    const d = await r.json();
+    if (d.results?.length > 0) return d.results[0].formatted_address;
+  } catch (e) {
+    console.warn("[Geocode]", e.message);
+  }
+  return `${latitude.toFixed(5)}, ${longitude.toFixed(5)}`;
+};
+
+const openGoogleMaps = async ({ origin, destination }) => {
+  if (!destination) { Alert.alert("No location", "Delivery address not available yet."); return; }
+  const dest = `${destination.latitude},${destination.longitude}`;
+  const orig = origin ? `${origin.latitude},${origin.longitude}` : "";
+  const web = orig
+    ? `https://www.google.com/maps/dir/?api=1&origin=${orig}&destination=${dest}&travelmode=driving`
+    : `https://www.google.com/maps/search/?api=1&query=${dest}`;
+  if (Platform.OS === "android") { await Linking.openURL(web).catch(() => { }); return; }
+  const cg = await Linking.canOpenURL("comgooglemaps://").catch(() => false);
+  if (cg) { Linking.openURL(orig ? `comgooglemaps://?saddr=${orig}&daddr=${dest}&directionsmode=driving` : `comgooglemaps://?q=${dest}`); return; }
+  const ca = await Linking.canOpenURL("maps://").catch(() => false);
+  if (ca) { Linking.openURL(orig ? `maps://?saddr=${orig}&daddr=${dest}&dirflg=d` : `maps://?q=${dest}`); return; }
+  Linking.openURL(web);
+};
+
+const StepIcon = ({ step, size = 20, color }) => {
+  if (step?.lib === "mci") {
+    return <MaterialCommunityIcons name={step.icon} size={size} color={color} />;
+  }
+  return <Ionicons name={step.icon} size={size} color={color} />;
+};
+
+const Toast = ({ message, type = "info", visible, onHide }) => {
+  const anim = useRef(new Animated.Value(-100)).current;
+  useEffect(() => {
+    if (visible) {
+      Animated.spring(anim, { toValue: 0, tension: 80, friction: 12, useNativeDriver: true }).start();
+      const t = setTimeout(() => {
+        Animated.timing(anim, { toValue: -120, duration: 280, useNativeDriver: true }).start(onHide);
+      }, 3200);
+      return () => clearTimeout(t);
+    }
+  }, [visible]);
+  const bg = type === "success" ? C.brand : type === "error" ? C.brand : C.text;
+  const icon = type === "success" ? "checkmark-circle" : type === "error" ? "close-circle" : "information-circle";
+  if (!visible) return null;
+  return (
+    <Animated.View style={[st.toast, { backgroundColor: bg, transform: [{ translateY: anim }] }]}>
+      <Ionicons name={icon} size={20} color="#fff" style={{ marginRight: 10 }} />
+      <Text style={st.toastTxt} numberOfLines={2}>{message}</Text>
+    </Animated.View>
+  );
+};
 
 const DeliveryTracker = () => {
   const router = useRouter();
-  const { order } = useLocalSearchParams();
-  const orderData = order ? JSON.parse(order) : null;
+  const { order: orderParam, orderId: orderIdParam } = useLocalSearchParams();
+  const insets = useSafeAreaInsets();
 
-  const [statusIndex, setStatusIndex] = useState(0);
-  const scrollY = new Animated.Value(0);
+  const initialOrder = useMemo(() => {
+    let p = null;
+    try { if (orderParam) p = typeof orderParam === "string" ? JSON.parse(orderParam) : orderParam; }
+    catch (e) { console.error("[Tracker]", e.message); }
+    if (!p && orderIdParam) p = { id: orderIdParam, status: "pending" };
+    return p;
+  }, []);
 
-  // Complete status flow
-  const steps = [
-    {
-      label: "Order Placed",
-      icon: "receipt-outline",
-      description: "Your order has been confirmed",
-      key: "pending",
-    },
-    {
-      label: "Picked Up",
-      icon: "basket-outline",
-      description: "Rider collected your order",
-      key: "picked",
-    },
-    {
-      label: "On the Way",
-      icon: "bicycle-outline",
-      description: "Order is being delivered",
-      key: "onway",
-    },
-    {
-      label: "Delivered",
-      icon: "checkmark-circle-outline",
-      description: "Order successfully delivered",
-      key: "delivered",
-    },
-  ];
+  const resolvedOrderId = extractOrderId(initialOrder);
+
+  // State
+  const [orderData, setOrderData] = useState(initialOrder);
+  const [statusIndex, setStatusIndex] = useState(STATUS_INDEX_MAP[normaliseStatus(initialOrder?.status)] ?? 0);
+  const [isCancelled, setIsCancelled] = useState(normaliseStatus(initialOrder?.status) === "cancelled");
+  const [loading, setLoading] = useState(!!resolvedOrderId);
+  const [error, setError] = useState(null);
+  const [isLive, setIsLive] = useState(false);
+
+  const [riderLocation, setRiderLocation] = useState(initialOrder?.riderLocation ?? null);
+  const [customerLocation, setCustomerLocation] = useState(initialOrder?.deliveryLocation ?? null);
+  const [restaurantLocation, setRestaurantLocation] = useState(initialOrder?.restaurantLocation ?? HOUSE_OF_CHILLI);
+  const [routeCoords, setRouteCoords] = useState([]);
+  const [mapExpanded, setMapExpanded] = useState(false);
+  const [riderHeading, setRiderHeading] = useState(initialOrder?.riderLocation?.heading ?? 0);
+  const [mapReady, setMapReady] = useState(false);
+
+  const [gpsStatus, setGpsStatus] = useState("idle");
+  const [deliveryAddress, setDeliveryAddress] = useState(initialOrder?.deliveryAddress ?? null);
+
+  const [toast, setToast] = useState({ visible: false, message: "", type: "info" });
+  const prevStatusRef = useRef(statusIndex);
+
+  const mapRef = useRef(null);
+  const prevRiderRef = useRef(null);
+  const riderPulse = useRef(new Animated.Value(1)).current;
+
+  const pulseAnim = useRef(new Animated.Value(0)).current;
+  const mapHeightAnim = useRef(new Animated.Value(240)).current;
+  const mapFadeAnim = useRef(new Animated.Value(0)).current;
+  const card1Anim = useRef(new Animated.Value(0)).current;
+  const card2Anim = useRef(new Animated.Value(0)).current;
+  const card3Anim = useRef(new Animated.Value(0)).current;
+  const card4Anim = useRef(new Animated.Value(0)).current;
+
+  // Entrance animations
+  useEffect(() => {
+    const anims = [card1Anim, mapFadeAnim, card2Anim, card3Anim, card4Anim];
+    Animated.stagger(80, anims.map((a) =>
+      Animated.spring(a, { toValue: 1, tension: 60, friction: 10, useNativeDriver: false })
+    )).start();
+  }, []);
+
+  const cardStyle = (anim) => ({
+    opacity: anim,
+    transform: [{ translateY: anim.interpolate({ inputRange: [0, 1], outputRange: [24, 0] }) }],
+  });
+
+  // Pulse
+  useEffect(() => {
+    if (isCancelled) return;
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(pulseAnim, { toValue: 1, duration: 800, useNativeDriver: false }),
+        Animated.timing(pulseAnim, { toValue: 0, duration: 800, useNativeDriver: false }),
+      ])
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [statusIndex, isCancelled]);
+
+  // Map expand
+  useEffect(() => {
+    Animated.spring(mapHeightAnim, { toValue: mapExpanded ? SCREEN_H * 0.5 : 220, useNativeDriver: false, tension: 80, friction: 12 }).start();
+  }, [mapExpanded]);
+
+  const showToast = useCallback((message, type = "info") => {
+    setToast({ visible: true, message, type });
+  }, []);
+
+  const STATUS_TOASTS = {
+    confirmed: { msg: "ðŸŽ‰ Order confirmed by restaurant!", type: "success" },
+    preparing: { msg: "ðŸ‘¨â€ðŸ³ Chef has started cooking your food", type: "info" },
+    ready: { msg: "ðŸ›ï¸ Your order is packed and ready!", type: "info" },
+    out_for_delivery: { msg: "ðŸ›µ Rider is on the way to you!", type: "success" },
+    delivered: { msg: "âœ… Order delivered! Enjoy your meal!", type: "success" },
+  };
+
+  // GPS
+  useEffect(() => {
+    if (customerLocation) return;
+    requestGpsLocation();
+  }, []);
+
+  const requestGpsLocation = async () => {
+    setGpsStatus("requesting");
+    try {
+      const { status } = await Location.requestForegroundPermissionsAsync();
+      if (status !== "granted") { setGpsStatus("denied"); return; }
+      setGpsStatus("granted");
+      const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
+      const coords = { latitude: pos.coords.latitude, longitude: pos.coords.longitude };
+      setCustomerLocation(coords);
+      const address = await reverseGeocode(coords);
+      setDeliveryAddress(address);
+      if (resolvedOrderId) {
+        await updateDoc(doc(db, "orders", String(resolvedOrderId)), {
+          deliveryLocation: coords, deliveryAddress: address,
+        }).catch((e) => console.warn("[GPSâ†’Firestore]", e.message));
+      }
+    } catch (e) {
+      console.warn("[GPS]", e.message);
+      setGpsStatus("error");
+    }
+  };
+
+  // Firebase: order
+  useEffect(() => {
+    if (!resolvedOrderId) { setLoading(false); return; }
+    const unsub = onSnapshot(
+      doc(db, "orders", String(resolvedOrderId)),
+      (snap) => {
+        setLoading(false);
+        if (!snap.exists()) { setError("Order not found."); setIsLive(false); return; }
+        const data = { id: snap.id, ...snap.data() };
+        setOrderData(data);
+        setIsLive(true);
+        setError(null);
+        const norm = normaliseStatus(data.status);
+        if (norm === "cancelled") { setIsCancelled(true); return; }
+        setIsCancelled(false);
+        const idx = STATUS_INDEX_MAP[norm] ?? 0;
+        if (idx !== prevStatusRef.current && STATUS_TOASTS[norm]) {
+          const { msg, type } = STATUS_TOASTS[norm];
+          showToast(msg, type);
+        }
+        prevStatusRef.current = idx;
+        setStatusIndex(idx);
+        if (data.restaurantLocation) {
+          setRestaurantLocation(data.restaurantLocation);
+        } else {
+          setRestaurantLocation(HOUSE_OF_CHILLI);
+          updateDoc(doc(db, "orders", String(resolvedOrderId)), { restaurantLocation: HOUSE_OF_CHILLI }).catch(() => { });
+        }
+        if (data.deliveryLocation && gpsStatus !== "granted") setCustomerLocation(data.deliveryLocation);
+        if (data.deliveryAddress && !deliveryAddress) setDeliveryAddress(data.deliveryAddress);
+        if (data.riderLocation) {
+          const rl = data.riderLocation;
+          setRiderHeading(rl.heading ?? 0);
+          if (mapRef.current && mapReady) {
+            mapRef.current.animateCamera({ center: { latitude: rl.latitude, longitude: rl.longitude }, zoom: 16 }, { duration: 700 });
+          }
+          const prev = prevRiderRef.current;
+          const moved = !prev || Math.abs(prev.latitude - rl.latitude) > 0.0003 || Math.abs(prev.longitude - rl.longitude) > 0.0003;
+          const dest = customerLocation || data.deliveryLocation;
+          if (moved && dest) fetchRoute(rl, dest).then((c) => { if (c) setRouteCoords(c); });
+          prevRiderRef.current = rl;
+          setRiderLocation(rl);
+        }
+      },
+      (err) => {
+        console.error("[Tracker]", err.message);
+        setLoading(false); setIsLive(false); setError("Live tracking unavailable.");
+      }
+    );
+    return () => unsub();
+  }, [resolvedOrderId, mapReady]);
+
+  const fitMapToMarkers = useCallback(() => {
+    const coords = [riderLocation, customerLocation, restaurantLocation].filter(Boolean);
+    if (coords.length && mapRef.current) {
+      mapRef.current.fitToCoordinates(coords, {
+        edgePadding: { top: 80, right: 80, bottom: 80, left: 80 },
+        animated: true,
+      });
+    }
+  }, [riderLocation, customerLocation, restaurantLocation]);
 
   useEffect(() => {
-    if (!orderData) return;
+    if (mapReady && (riderLocation || customerLocation || restaurantLocation)) {
+      const t = setTimeout(fitMapToMarkers, 300);
+      return () => clearTimeout(t);
+    }
+  }, [mapReady, riderLocation, customerLocation, restaurantLocation, fitMapToMarkers]);
 
-    const statusMap = {
-      pending: 0,
-      picked: 1,
-      onway: 2,
-      delivered: 3,
-    };
-
-    setStatusIndex(statusMap[orderData.status] || 0);
-  }, [orderData?.status]);
-
-  // Calculate estimated delivery time
-  const getEstimatedTime = () => {
-    if (!orderData) return "";
-    const orderTime = new Date(orderData.createdAt);
-    const estimatedTime = new Date(orderTime.getTime() + 35 * 60000);
-    return estimatedTime.toLocaleTimeString([], {
-      hour: "2-digit",
-      minute: "2-digit",
-      hour12: true,
-    });
+  // ETA
+  const getETA = () => {
+    const d = parseFirestoreDate(orderData?.createdAt);
+    if (!d) return "--:--";
+    return new Date(d.getTime() + 35 * 60000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: true });
+  };
+  const getRemainingMins = () => {
+    const d = parseFirestoreDate(orderData?.createdAt);
+    if (!d) return null;
+    const diff = Math.round((d.getTime() + 35 * 60000 - Date.now()) / 60000);
+    return diff > 0 ? diff : 0;
   };
 
-  // Get current status details
-  const getCurrentStatusDetails = () => {
-    const currentStep = steps[statusIndex];
-    return {
-      title: currentStep.label,
-      description: currentStep.description,
-      icon: currentStep.icon,
-    };
-  };
+  const currentStep = STEPS[statusIndex] || STEPS[0];
+  const isDelivered = statusIndex === STEPS.length - 1;
+  const isOnTheWay = statusIndex === 4;
+  const remainingMins = getRemainingMins();
 
-  if (!orderData) {
+  useEffect(() => {
+    if (!isOnTheWay || !riderLocation) return;
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(riderPulse, { toValue: 1.12, duration: 600, useNativeDriver: true }),
+        Animated.timing(riderPulse, { toValue: 1, duration: 600, useNativeDriver: true }),
+      ])
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [isOnTheWay, riderLocation]);
+  const hasAnyLocation = !!(riderLocation || customerLocation || restaurantLocation);
+  const displayAddress = deliveryAddress || orderData?.deliveryAddress || "Detecting locationâ€¦";
+
+  const initialMapRegion = useMemo(() => {
+    const loc = riderLocation || customerLocation || restaurantLocation;
+    if (!loc) return null;
+    return { latitude: loc.latitude, longitude: loc.longitude, latitudeDelta: 0.025, longitudeDelta: 0.025 };
+  }, []);
+
+  if (!initialOrder) {
     return (
-      <SafeAreaView className="flex-1 bg-gray-50">
-        <View className="flex-1 justify-center items-center px-10">
-          <Ionicons name="alert-circle-outline" size={64} color="#CF2526" />
-          <Text className="text-lg text-gray-600 mt-4 text-center font-medium">
-            No order data available
-          </Text>
-          <TouchableOpacity
-            onPress={() => router.back()}
-            className="mt-6 bg-[#CF2526] px-8 py-3 rounded-full shadow-lg"
-          >
-            <Text className="text-white font-bold text-base">Go Back</Text>
+      <SafeAreaView style={st.flex1}>
+        <View style={st.centered}>
+          <Ionicons name="alert-circle-outline" size={64} color={C.brand} />
+          <Text style={st.errorTitle}>No order data found</Text>
+          <TouchableOpacity onPress={() => router.back()} style={st.primaryBtn}>
+            <Text style={st.primaryBtnTxt}>Go Back</Text>
           </TouchableOpacity>
         </View>
       </SafeAreaView>
     );
   }
 
-  const currentStatus = getCurrentStatusDetails();
+  if (isCancelled) {
+    return (
+      <SafeAreaView style={st.flex1}>
+        <StatusBar barStyle="dark-content" />
+        <View style={st.centered}>
+          <View style={[st.guardIcon, { backgroundColor: C.brandLight }]}>
+            <Ionicons name="close-circle" size={72} color={C.brand} />
+          </View>
+          <Text style={[st.guardTitle, { color: C.brand }]}>Order Cancelled</Text>
+          <Text style={st.guardSub}>We're sorry about that. Please try placing a new order.</Text>
+          <TouchableOpacity onPress={() => router.push("/")} style={[st.primaryBtn, { marginTop: 24 }]}>
+            <Text style={st.primaryBtnTxt}>Back to Home</Text>
+          </TouchableOpacity>
+        </View>
+      </SafeAreaView>
+    );
+  }
 
   return (
-    <SafeAreaView className="flex-1 bg-gray-50">
-      {/* Fixed Header */}
-      <View className="flex-row items-center justify-between px-5 py-4 bg-white border-b border-gray-100 shadow-sm">
-        <TouchableOpacity
-          onPress={() => router.back()}
-          className="w-10 h-10 bg-gray-50 rounded-full items-center justify-center"
-        >
-          <Ionicons name="chevron-back" size={26} color="#000" />
+    <SafeAreaView style={st.root} edges={["top", "left", "right"]}>
+      <StatusBar barStyle="dark-content" backgroundColor={C.white} />
+
+      <Toast
+        message={toast.message}
+        type={toast.type}
+        visible={toast.visible}
+        onHide={() => setToast((t) => ({ ...t, visible: false }))}
+      />
+
+      {/* HEADER */}
+      <View style={st.header}>
+        <TouchableOpacity onPress={() => router.back()} style={st.headerBack}>
+          <Ionicons name="chevron-back" size={22} color={C.text} />
         </TouchableOpacity>
-
-        <View className="items-center flex-1 mx-4">
-          <Text className="text-lg font-bold text-black">Order Tracking</Text>
-          <View className="border-b border-dashed border-gray-300 w-16 mt-1" />
+        <View style={st.headerCenter}>
+          <Image source={require("../../assets/images/logo.png")} style={st.headerLogo} resizeMode="contain" />
         </View>
-
-        <View className="w-10" />
+        <View style={st.headerRight}>
+          <View style={[st.livePill,
+          isLive ? { backgroundColor: C.brandLight, borderColor: C.brandMid }
+            : loading ? { backgroundColor: "#fffbeb", borderColor: "#fde68a" }
+              : { backgroundColor: C.border, borderColor: C.border },
+          ]}>
+            {loading
+              ? <ActivityIndicator size={8} color="#ca8a04" style={{ marginRight: 4 }} />
+              : <View style={[st.liveDot, { backgroundColor: isLive ? C.brand : "#9ca3af" }]} />
+            }
+            <Text style={[st.liveTxt, { color: isLive ? C.brand : loading ? "#a16207" : C.textLight }]}>
+              {loading ? "..." : isLive ? "LIVE" : "â€”"}
+            </Text>
+          </View>
+        </View>
       </View>
 
-      <Animated.ScrollView
-        className="flex-1"
-        showsVerticalScrollIndicator={false}
-        onScroll={Animated.event(
-          [{ nativeEvent: { contentOffset: { y: scrollY } } }],
-          { useNativeDriver: false }
+      {/* SCROLL */}
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={st.scrollContent} showsVerticalScrollIndicator={false}>
+        {(gpsStatus === "denied" || gpsStatus === "error") && (
+          <TouchableOpacity style={st.gpsBanner} onPress={requestGpsLocation} activeOpacity={0.85}>
+            <Ionicons name="location-outline" size={14} color="#92400e" />
+            <Text style={st.gpsBannerTxt}>
+              {gpsStatus === "denied" ? "Location access denied. Tap to enable." : "Could not get location. Tap to retry."}
+            </Text>
+            <Ionicons name="refresh-outline" size={14} color="#92400e" />
+          </TouchableOpacity>
         )}
-        scrollEventThrottle={16}
-      >
-        {/* Logo */}
-        <View className="items-center py-5 bg-white">
-          <Image
-            source={require("../../assets/images/logo.png")}
-            className="w-24 h-14"
-            resizeMode="contain"
-          />
-        </View>
-
-        {/* Current Status Card */}
-        <View className="mx-5 mt-5 bg-white rounded-2xl p-6 items-center shadow-md">
-          <View className="mb-4">
-            <View className="w-20 h-20 rounded-full bg-red-50 items-center justify-center border-3 border-[#CF2526]">
-              <Ionicons name={currentStatus.icon} size={32} color="#CF2526" />
-            </View>
+        {gpsStatus === "requesting" && (
+          <View style={st.gpsRow}>
+            <ActivityIndicator size={12} color={C.brand} style={{ marginRight: 6 }} />
+            <Text style={st.gpsRowTxt}>Detecting your delivery locationâ€¦</Text>
           </View>
-          
-          <Text className="text-2xl font-bold text-[#CF2526] mb-2 text-center">
-            {currentStatus.title}
-          </Text>
-          <Text className="text-sm text-gray-600 text-center mb-5">
-            {currentStatus.description}
-          </Text>
-          
-          <View className="h-px w-full bg-gray-100 my-5" />
-          
-          <View className="items-center">
-            <Text className="text-xs text-gray-500 mb-1">Estimated Arrival</Text>
-            <Text className="text-4xl font-extrabold text-[#CF2526]">
-              {getEstimatedTime()}
-            </Text>
+        )}
+        {error && (
+          <View style={st.errBanner}>
+            <Ionicons name="wifi-outline" size={14} color={C.brand} />
+            <Text style={st.errTxt}>{error}</Text>
           </View>
-        </View>
+        )}
 
-        {/* Order Details Card */}
-        <View className="mx-5 mt-5 bg-white rounded-2xl p-5 shadow-md">
-          <Text className="text-lg font-bold text-black mb-4">Order Details</Text>
-
-          {/* Order ID */}
-          <View className="flex-row mb-4">
-            <View className="w-10 h-10 rounded-full bg-gray-50 items-center justify-center mr-3">
-              <Ionicons name="receipt-outline" size={20} color="#666" />
+        {/* HERO STATUS CARD */}
+        <Animated.View style={[st.heroCard, cardStyle(card1Anim)]}>
+          <View style={[st.heroIconWrap, { backgroundColor: C.brandLight }]}>
+            <View style={[st.heroIconInner, { backgroundColor: C.brand }]}>
+              <StepIcon step={currentStep} size={26} color={C.white} />
             </View>
-            <View className="flex-1 justify-center">
-              <Text className="text-xs text-gray-500 mb-1 font-medium">Order ID</Text>
-              <Text className="text-base text-gray-800 font-semibold">
-                #{orderData.id || "N/A"}
-              </Text>
-            </View>
+            {!isDelivered && <Animated.View style={[st.heroPulse, { opacity: pulseAnim }]} />}
           </View>
-
-          {/* Order Date */}
-          <View className="flex-row mb-4">
-            <View className="w-10 h-10 rounded-full bg-gray-50 items-center justify-center mr-3">
-              <Ionicons name="calendar-outline" size={20} color="#666" />
-            </View>
-            <View className="flex-1 justify-center">
-              <Text className="text-xs text-gray-500 mb-1 font-medium">Order Date</Text>
-              <Text className="text-base text-gray-800 font-semibold leading-5">
-                {new Date(orderData.createdAt).toLocaleDateString("en-US", {
-                  weekday: "short",
-                  month: "short",
-                  day: "numeric",
-                  year: "numeric",
-                })}
-                {" at "}
-                {new Date(orderData.createdAt).toLocaleTimeString([], {
-                  hour: "2-digit",
-                  minute: "2-digit",
-                  hour12: true,
-                })}
-              </Text>
-            </View>
+          <View style={{ flex: 1, marginLeft: 16 }}>
+            <Text style={st.heroLabel}>{currentStep.label}</Text>
+            <Text style={st.heroDesc}>{currentStep.desc}</Text>
           </View>
-
-          {/* Delivery Address */}
-          {orderData.deliveryAddress && (
-            <View className="flex-row mb-4">
-              <View className="w-10 h-10 rounded-full bg-gray-50 items-center justify-center mr-3">
-                <Ionicons name="location-outline" size={20} color="#666" />
-              </View>
-              <View className="flex-1 justify-center">
-                <Text className="text-xs text-gray-500 mb-1 font-medium">
-                  Delivery Address
-                </Text>
-                <Text className="text-base text-gray-800 font-semibold leading-5">
-                  {orderData.deliveryAddress}
-                </Text>
-              </View>
+          {!isDelivered && remainingMins !== null && (
+            <View style={st.etaBadge}>
+              <Ionicons name="time-outline" size={12} color={C.brand} style={{ marginBottom: 1 }} />
+              <Text style={st.etaBadgeMin}>{remainingMins}</Text>
+              <Text style={st.etaBadgeUnit}>min</Text>
             </View>
           )}
+          {isDelivered && (
+            <View style={[st.etaBadge, { backgroundColor: C.brandLight, borderColor: C.brandMid }]}>
+              <Ionicons name="checkmark-done" size={18} color={C.brand} />
+            </View>
+          )}
+        </Animated.View>
 
-          {/* Items */}
-          {orderData.items && orderData.items.length > 0 && (
-            <View className="flex-row mb-4">
-              <View className="w-10 h-10 rounded-full bg-gray-50 items-center justify-center mr-3">
-                <Ionicons name="cart-outline" size={20} color="#666" />
+        {/* MAP */}
+        <Animated.View style={[st.mapCard, { height: mapHeightAnim, opacity: mapFadeAnim }]}>
+          {hasAnyLocation && initialMapRegion ? (
+            <MapView
+              ref={mapRef}
+              style={StyleSheet.absoluteFill}
+              provider={PROVIDER_GOOGLE}
+              customMapStyle={MAP_STYLE}
+              initialRegion={initialMapRegion}
+              showsUserLocation={false}
+              showsMyLocationButton={false}
+              showsCompass={false}
+              toolbarEnabled={false}
+              moveOnMarkerPress={false}
+              onMapReady={() => setMapReady(true)}
+            >
+              {routeCoords.length > 0 && (
+                <Polyline coordinates={routeCoords} strokeColor={C.brand} strokeWidth={3.5} geodesic lineDashPattern={[0]} />
+              )}
+              {restaurantLocation && (
+                <Marker coordinate={restaurantLocation} anchor={{ x: 0.5, y: 0.5 }} tracksViewChanges={false} title="House of Chilli">
+                  <View style={st.markerRestaurant}><Text style={{ fontSize: 16 }}>ðŸŒ¶ï¸</Text></View>
+                </Marker>
+              )}
+              {customerLocation && (
+                <Marker coordinate={customerLocation} anchor={{ x: 0.5, y: 1 }} tracksViewChanges={false} title="Your Location">
+                  <View style={st.markerHome}><Ionicons name="home" size={14} color={C.white} /></View>
+                </Marker>
+              )}
+              {riderLocation && (
+                <Marker
+                  coordinate={{ latitude: riderLocation.latitude, longitude: riderLocation.longitude }}
+                  anchor={{ x: 0.5, y: 0.5 }}
+                  flat
+                  rotation={riderHeading}
+                  tracksViewChanges={isOnTheWay}
+                >
+                  <Animated.View style={[st.markerRider, { transform: [{ scale: riderPulse }] }]}>
+                    <MaterialCommunityIcons name="bike" size={22} color={C.brand} />
+                  </Animated.View>
+                </Marker>
+              )}
+            </MapView>
+          ) : (
+            <View style={st.mapPlaceholder}>
+              <Ionicons name="map-outline" size={36} color={C.textLight} />
+              <Text style={st.mapPlaceholderTxt}>
+                {gpsStatus === "requesting" ? "Getting your locationâ€¦" : "Loading mapâ€¦"}
+              </Text>
+              <ActivityIndicator color={C.brand} style={{ marginTop: 8 }} />
+            </View>
+          )}
+          <View style={st.mapControls}>
+            <TouchableOpacity onPress={() => setMapExpanded((v) => !v)} style={st.mapBtn}>
+              <Ionicons name={mapExpanded ? "contract-outline" : "expand-outline"} size={16} color={C.brand} />
+            </TouchableOpacity>
+            <TouchableOpacity onPress={fitMapToMarkers} style={[st.mapBtn, { marginTop: 6 }]}>
+              <Ionicons name="locate-outline" size={16} color={C.brand} />
+            </TouchableOpacity>
+            <TouchableOpacity onPress={() => openGoogleMaps({ origin: riderLocation || restaurantLocation, destination: customerLocation })} style={[st.mapBtn, { marginTop: 6 }]}>
+              <Ionicons name="navigate-outline" size={16} color={C.brand} />
+            </TouchableOpacity>
+          </View>
+          <View style={st.mapBottomRow}>
+            <View style={st.mapRestaurantChip}>
+              <Text style={{ fontSize: 11 }}>ðŸŒ¶ï¸</Text>
+              <Text style={st.mapRestaurantChipTxt}>House of Chilli</Text>
+            </View>
+            {!isDelivered && (
+              <View style={st.mapEtaChip}>
+                <Ionicons name="time-outline" size={11} color={C.brand} />
+                <Text style={st.mapEtaChipTxt}> ETA {getETA()}</Text>
               </View>
-              <View className="flex-1">
-                <Text className="text-xs text-gray-500 mb-2 font-medium">
-                  Items ({orderData.items.length})
-                </Text>
-                {orderData.items.map((item, index) => (
-                  <View
-                    key={index}
-                    className="flex-row justify-between py-1.5 pl-3 border-l-2 border-[#CF2526] mt-2"
-                  >
-                    <Text className="text-sm text-gray-800 flex-1">
-                      {item.quantity}x {item.name}
-                    </Text>
-                    <Text className="text-sm text-[#CF2526] font-semibold">
-                      ${(item.price * item.quantity).toFixed(2)}
-                    </Text>
+            )}
+          </View>
+          {hasAnyLocation && !riderLocation && isOnTheWay && (
+            <View style={st.riderUpdatingChip}>
+              <ActivityIndicator size={10} color={C.white} style={{ marginRight: 5 }} />
+              <Text style={st.riderUpdatingTxt}>Rider locatingâ€¦</Text>
+            </View>
+          )}
+        </Animated.View>
+
+        {/* RIDER CARD */}
+        {orderData?.riderName && (
+          <Animated.View style={[st.riderCard, cardStyle(card2Anim)]}>
+            <View style={st.riderAvatarWrap}>
+              <View style={st.riderAvatarRing}>
+                {orderData.riderPhoto
+                  ? <Image source={{ uri: orderData.riderPhoto }} style={st.riderAvatarImg} />
+                  : <View style={st.riderAvatarFallback}>
+                    <Ionicons name="person" size={24} color={C.brand} />
                   </View>
-                ))}
+                }
+              </View>
+              <View style={st.riderOnlineDot} />
+            </View>
+            <View style={{ flex: 1, marginLeft: 12 }}>
+              <Text style={st.riderName}>{orderData.riderName}</Text>
+              <View style={st.riderTagRow}>
+                <View style={st.riderTag}>
+                  <Ionicons name="bicycle-outline" size={11} color={C.brand} />
+                  <Text style={st.riderTagTxt}>{orderData.riderVehicle || "Delivery Rider"}</Text>
+                </View>
+                <View style={[st.riderTag, { marginLeft: 6 }]}>
+                  <Ionicons name="star" size={10} color={C.brand} />
+                  <Text style={st.riderTagTxt}>4.9</Text>
+                </View>
               </View>
             </View>
-          )}
+            <View style={{ flexDirection: "row", gap: 8 }}>
+              {orderData.riderPhone && (
+                <TouchableOpacity onPress={() => Linking.openURL(`tel:${orderData.riderPhone}`)} style={[st.riderAction, { backgroundColor: C.brandLight }]}>
+                  <Ionicons name="call" size={18} color={C.brand} />
+                </TouchableOpacity>
+              )}
+              {isOnTheWay && customerLocation && (
+                <TouchableOpacity
+                  onPress={() => openGoogleMaps({ origin: riderLocation, destination: customerLocation })}
+                  style={[st.riderAction, { backgroundColor: C.brandLight }]}
+                >
+                  <Ionicons name="navigate" size={18} color={C.brand} />
+                </TouchableOpacity>
+              )}
+            </View>
+          </Animated.View>
+        )}
 
-          {/* Total Amount */}
-          <View className="flex-row justify-between pt-4 mt-4 border-t border-gray-100">
-            <Text className="text-base font-bold text-black">Total Amount</Text>
-            <Text className="text-lg font-bold text-black">
-              Rs. {orderData.totalAmount?.toFixed(2) || "0.00"}
-            </Text>
-          </View>
-        </View>
-
-        {/* Delivery Progress Section */}
-        <View className="mx-5 mt-5 bg-white rounded-2xl p-5 shadow-md">
-          <View className="flex-row justify-between items-center mb-6">
-            <Text className="text-lg font-bold text-black">Delivery Progress</Text>
-            <View className="flex-row items-center bg-red-50 px-3 py-1.5 rounded-xl">
-              <Ionicons name="bicycle" size={14} color="#CF2526" />
-              <Text className="text-xs text-[#CF2526] font-semibold ml-1">
-                {orderData.deliveryService || "Express Delivery"}
-              </Text>
+        {/* ORDER PROGRESS STEPPER */}
+        <Animated.View style={[st.card, cardStyle(card2Anim)]}>
+          <View style={st.cardHeader}>
+            <Text style={st.cardTitle}>Order Progress</Text>
+            <View style={[st.statusPill, { backgroundColor: C.brandLight }]}>
+              <View style={[st.statusPillDot, { backgroundColor: C.brand }]} />
+              <Text style={[st.statusPillTxt, { color: C.brand }]}>{currentStep.label}</Text>
             </View>
           </View>
-
-          {/* Vertical Progress Timeline */}
-          <View className="pl-2.5">
-            {steps.map((step, index) => {
-              const isCompleted = index <= statusIndex;
-              const isActive = index === statusIndex;
-
+          <View style={st.stepper}>
+            {STEPS.map((step, i) => {
+              const done = i < statusIndex;
+              const active = i === statusIndex;
+              const future = i > statusIndex;
+              const isLast = i === STEPS.length - 1;
               return (
-                <View key={index} className="flex-row pb-8 relative">
-                  {/* Timeline Line */}
-                  {index < steps.length - 1 && (
-                    <View
-                      className={`absolute left-[21px] top-8 bottom-[-8px] w-0.5 ${
-                        isCompleted ? "bg-[#CF2526]" : "bg-gray-200"
-                      }`}
-                    />
-                  )}
-
-                  {/* Timeline Node */}
-                  <View className="w-11 items-center pt-0.5">
-                    <View
-                      className={`w-6 h-6 rounded-full border-2 bg-white items-center justify-center ${
-                        isCompleted
-                          ? "border-[#CF2526] bg-[#CF2526]"
-                          : "border-gray-200"
-                      } ${isActive ? "border-3 w-7 h-7" : ""}`}
-                    >
-                      {isCompleted ? (
-                        isActive ? (
-                          <View className="w-3 h-3 rounded-full bg-white" />
-                        ) : (
-                          <Ionicons name="checkmark" size={16} color="#FFFFFF" />
-                        )
-                      ) : null}
+                <View key={step.key} style={st.stepRow}>
+                  <View style={st.stepLeft}>
+                    {i > 0 && <View style={[st.stepLineTop, done || active ? { backgroundColor: C.brand } : { backgroundColor: C.border }]} />}
+                    <View style={[
+                      st.stepIconWrap,
+                      done && { backgroundColor: C.brand, borderColor: C.brand },
+                      active && { backgroundColor: C.brand, borderColor: C.brand },
+                      future && { backgroundColor: C.white, borderColor: C.border },
+                    ]}>
+                      {active && <Animated.View style={[st.stepIconPulse, { opacity: pulseAnim, borderColor: C.brand }]} />}
+                      <StepIcon step={step} size={14} color={done || active ? C.white : C.border} />
                     </View>
+                    {!isLast && <View style={[st.stepLineBottom, done ? { backgroundColor: C.brand } : { backgroundColor: C.border }]} />}
                   </View>
-
-                  {/* Timeline Content */}
-                  <View className="flex-1 pt-0">
-                    <View className="flex-row items-center mb-1">
-                      <Ionicons
-                        name={step.icon}
-                        size={20}
-                        color={isCompleted ? "#CF2526" : "#999"}
-                      />
-                      <Text
-                        className={`text-base font-semibold ml-2 ${
-                          isCompleted ? "text-black" : "text-gray-400"
-                        }`}
-                      >
-                        {step.label}
-                      </Text>
-                    </View>
-                    <Text
-                      className={`text-xs ml-7 ${
-                        isCompleted ? "text-gray-600" : "text-gray-400"
-                      }`}
-                    >
-                      {step.description}
+                  <View style={[st.stepContent, !isLast && { paddingBottom: 20 }]}>
+                    <Text style={[
+                      st.stepLabel,
+                      done && { color: C.textMid, fontWeight: "600" },
+                      active && { color: C.brand, fontWeight: "800", fontSize: 14 },
+                      future && { color: C.textLight, fontWeight: "400" },
+                    ]}>
+                      {step.label}
                     </Text>
-                    {orderData.trackingHistory &&
-                      orderData.trackingHistory[index] && (
-                        <Text className="text-xs text-[#CF2526] ml-7 mt-1 font-medium">
-                          {new Date(
-                            orderData.trackingHistory[index].timestamp
-                          ).toLocaleTimeString([], {
-                            hour: "2-digit",
-                            minute: "2-digit",
-                            hour12: true,
-                          })}
-                        </Text>
-                      )}
+                    {(done || active) && (
+                      <Text style={[st.stepDesc, active && { color: C.brand + "BB" }]}>{step.desc}</Text>
+                    )}
+                    {done && (
+                      <View style={st.stepDoneTag}>
+                        <Ionicons name="checkmark" size={10} color={C.brand} />
+                        <Text style={st.stepDoneTagTxt}>Completed</Text>
+                      </View>
+                    )}
                   </View>
                 </View>
               );
             })}
           </View>
-        </View>
+        </Animated.View>
 
-        {/* Rider Information */}
-        {orderData.riderName && statusIndex >= 1 && statusIndex < 3 && (
-          <View className="mx-5 mt-5 bg-white rounded-2xl p-5 shadow-md">
-            <Text className="text-lg font-bold text-black mb-4">
-              Delivery Partner
-            </Text>
-            <View className="flex-row items-center">
-              <View className="w-14 h-14 rounded-full bg-red-50 items-center justify-center mr-3">
-                <Ionicons name="person" size={32} color="#CF2526" />
-              </View>
-              <View className="flex-1">
-                <Text className="text-base font-bold text-black mb-1">
-                  {orderData.riderName}
-                </Text>
-                <View className="flex-row items-center">
-                  <Ionicons name="star" size={14} color="#FFD700" />
-                  <Text className="text-sm text-gray-600 ml-1 font-semibold">
-                    4.8
-                  </Text>
-                </View>
-              </View>
-              {orderData.riderPhone && (
-                <TouchableOpacity
-                  onPress={() => Linking.openURL(`tel:${orderData.riderPhone}`)}
-                  className="w-11 h-11 rounded-full bg-[#CF2526] items-center justify-center shadow-lg"
-                >
-                  <Ionicons name="call" size={20} color="#FFFFFF" />
-                </TouchableOpacity>
-              )}
-            </View>
-          </View>
+        {/* ORDER DETAILS */}
+        {orderData && (
+          <Animated.View style={[st.card, cardStyle(card3Anim)]}>
+            <Text style={st.cardTitle}>Order Summary</Text>
+            <DRow icon="receipt-text-outline" lib="mci" label="Order ID" value={`#${resolvedOrderId?.slice(-8)?.toUpperCase()}`} color={C.brand} />
+            <DRow icon="time-outline" lib="ion" label="Ordered at" value={parseFirestoreDate(orderData.createdAt)?.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: true }) ?? "â€”"} color={C.brand} />
+            <DRow icon="alarm-outline" lib="ion" label="Est. arrival" value={getETA()} color={C.brand} />
+            <DRow icon="storefront-outline" lib="ion" label="Restaurant" value="House of Chilli" color={C.brand} />
+            <DRow icon="location-outline" lib="ion" label="Deliver to" value={displayAddress} color={C.brand} multiline />
+            <DRow icon="cash-outline" lib="ion" label="Total paid" value={orderData.totalAmount ? `Rs. ${Number(orderData.totalAmount).toLocaleString()}` : "â€”"} color={C.brand} last />
+          </Animated.View>
         )}
 
-        {/* Delivery Proof */}
-        {statusIndex === 3 && orderData.deliveryProof && (
-          <View className="mx-5 mt-5 bg-white rounded-2xl p-5 shadow-md">
-            <Text className="text-lg font-bold text-black mb-4">
-              Delivery Proof
-            </Text>
-            <Image
-              source={{ uri: orderData.deliveryProof }}
-              className="w-full h-48 rounded-xl mb-3"
-              resizeMode="cover"
-            />
-            <Text className="text-sm text-gray-600 text-center">
-              Package delivered successfully at your doorstep
-            </Text>
-          </View>
+        {/* ITEMS */}
+        {orderData?.items?.length > 0 && (
+          <Animated.View style={[st.card, cardStyle(card4Anim)]}>
+            <Text style={st.cardTitle}>Items Ordered</Text>
+            {orderData.items.map((item, i) => (
+              <View key={i} style={[st.itemRow, i === orderData.items.length - 1 && { borderBottomWidth: 0 }]}>
+                <View style={st.itemQtyBadge}>
+                  <Text style={st.itemQtyTxt}>{item.quantity || 1}</Text>
+                </View>
+                <Text style={st.itemName} numberOfLines={2}>{item.name || item.title}</Text>
+                {item.price != null && (
+                  <Text style={st.itemPrice}>Rs. {(item.price * (item.quantity || 1)).toFixed(0)}</Text>
+                )}
+              </View>
+            ))}
+          </Animated.View>
         )}
 
-        {/* Bottom Section */}
-        <View className="mt-5 px-5 pb-8">
-          {/* Primary Action Button */}
-          {statusIndex === 3 ? (
-            <TouchableOpacity
-              className="bg-[#CF2526] rounded-full py-4 items-center justify-center flex-row shadow-lg"
-              onPress={() => router.push("/")}
-            >
-              <Ionicons
-                name="checkmark-circle"
-                size={20}
-                color="#FFFFFF"
-                style={{ marginRight: 8 }}
-              />
-              <Text className="text-white font-bold text-base">
-                Rate Your Order
-              </Text>
-            </TouchableOpacity>
-          ) : (
-            <TouchableOpacity
-              className="bg-[#CF2526] rounded-full py-4 items-center justify-center shadow-lg"
-              activeOpacity={0.8}
-            >
-              <Text className="text-white font-bold text-base">
-                {statusIndex === 0 && "Preparing your order..."}
-                {statusIndex === 1 && "Order picked up"}
-                {statusIndex === 2 && "On the way to you"}
-              </Text>
-            </TouchableOpacity>
-          )}
+        <View style={{ height: 100 }} />
+      </ScrollView>
 
-          {/* WhatsApp Support */}
-          <TouchableOpacity
-            onPress={() =>
-              Linking.openURL(
-                "https://api.whatsapp.com/send/?phone=923318555546&text&type=phone_number&app_absent=0"
-              )
-            }
-            className="flex-row items-center justify-between mt-4 py-4 px-5 bg-white rounded-xl border border-gray-100"
-            activeOpacity={0.7}
-          >
-            <View className="flex-row items-center flex-1">
-              <View>
-                <View className="flex-row items-center">
-                  <Text className="text-sm">
-                    <Text className="text-[#CF2526] font-semibold">Need Help?</Text>
-                    <Text className="text-gray-600"> Chat on WhatsApp</Text>
-                  </Text>
-                  <Ionicons
-                    name="logo-whatsapp"
-                    size={18}
-                    color="#25D366"
-                    style={{ marginLeft: 6 }}
-                  />
-                </View>
-                <View className="h-px bg-[#CF2526] w-full mt-0.5" />
-              </View>
-            </View>
-            <Ionicons name="chevron-forward" size={18} color="#666" />
+      {/* FLOATING CTA */}
+      <View style={[st.ctaBar, { paddingBottom: Math.max(insets.bottom, Platform.OS === "ios" ? 24 : 16) }]}>
+        {isDelivered && (
+          <TouchableOpacity style={[st.ctaBtn, { backgroundColor: C.brand }]}>
+            <Ionicons name="star" size={18} color={C.white} />
+            <Text style={st.ctaBtnTxt}>Rate Your Order</Text>
           </TouchableOpacity>
-
-          {/* Cancel Order Button */}
-          {statusIndex === 0 && (
-            <TouchableOpacity
-              className="mt-3 py-3.5 items-center rounded-xl border border-red-600"
-              onPress={() => {
-                console.log("Cancel order");
-              }}
-            >
-              <Text className="text-red-600 font-semibold text-base">
-                Cancel Order
-              </Text>
-            </TouchableOpacity>
-          )}
-        </View>
-      </Animated.ScrollView>
+        )}
+        <TouchableOpacity
+          onPress={() => openGoogleMaps({ origin: riderLocation || restaurantLocation, destination: customerLocation })}
+          style={st.ctaBtnOutline}
+        >
+          <Ionicons name="map-outline" size={18} color={C.brand} />
+          <Text style={[st.ctaBtnTxt, { color: C.text }]}>Open in Maps</Text>
+        </TouchableOpacity>
+      </View>
     </SafeAreaView>
   );
 };
 
+// â”€â”€ DETAIL ROW â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+const DRow = ({ icon, lib = "ion", label, value, color, multiline = false, last = false }) => (
+  <View style={[st.dRow, last && { borderBottomWidth: 0 }]}>
+    <View style={st.dLabel}>
+      {lib === "mci"
+        ? <MaterialCommunityIcons name={icon} size={15} color={color} />
+        : <Ionicons name={icon} size={15} color={color} />
+      }
+      <Text style={st.dLabelTxt}>{label}</Text>
+    </View>
+    <Text style={st.dValue} numberOfLines={multiline ? 3 : 1}>{value}</Text>
+  </View>
+);
+
+// â”€â”€ MAIN STYLESHEET â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+const st = StyleSheet.create({
+  root: { flex: 1, backgroundColor: C.bg },
+  flex1: { flex: 1, backgroundColor: C.white },
+  centered: { flex: 1, justifyContent: "center", alignItems: "center", paddingHorizontal: 40 },
+  scrollContent: { paddingTop: 12, paddingBottom: 24 },
+
+  header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16, paddingVertical: 12, backgroundColor: C.white, borderBottomWidth: 1, borderBottomColor: C.border },
+  headerBack: { width: 36, height: 36, borderRadius: 18, backgroundColor: C.bg, alignItems: "center", justifyContent: "center" },
+  headerCenter: { flex: 1, alignItems: "center" },
+  headerLogo: { width: 110, height: 34 },
+  headerRight: { flexDirection: "row", alignItems: "center", gap: 8 },
+
+  livePill: { flexDirection: "row", alignItems: "center", paddingHorizontal: 8, paddingVertical: 4, borderRadius: 20, borderWidth: 1 },
+  liveDot: { width: 6, height: 6, borderRadius: 3, marginRight: 4 },
+  liveTxt: { fontSize: 10, fontWeight: "800", letterSpacing: 0.5 },
+
+  chatFab: { width: 38, height: 38, borderRadius: 19, backgroundColor: C.brand, alignItems: "center", justifyContent: "center", elevation: 4, shadowColor: C.brand, shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.3, shadowRadius: 6 },
+  badge: { position: "absolute", top: -4, right: -4, backgroundColor: C.brand, borderRadius: 8, minWidth: 16, height: 16, alignItems: "center", justifyContent: "center", paddingHorizontal: 3, borderWidth: 1.5, borderColor: C.white },
+  badgeTxt: { color: C.white, fontSize: 9, fontWeight: "800" },
+
+  gpsBanner: { flexDirection: "row", alignItems: "center", marginHorizontal: 16, marginBottom: 10, backgroundColor: "#fffbeb", borderWidth: 1, borderColor: "#fde68a", borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, gap: 8 },
+  gpsBannerTxt: { flex: 1, fontSize: 12, color: "#92400e", fontWeight: "500" },
+  gpsRow: { flexDirection: "row", alignItems: "center", justifyContent: "center", paddingVertical: 6 },
+  gpsRowTxt: { fontSize: 12, color: C.textMid },
+  errBanner: { flexDirection: "row", alignItems: "center", marginHorizontal: 16, marginBottom: 10, backgroundColor: C.brandLight, borderWidth: 1, borderColor: C.brandMid, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, gap: 8 },
+  errTxt: { fontSize: 12, color: C.brand, flex: 1 },
+
+  heroCard: { marginHorizontal: 16, marginBottom: 12, backgroundColor: C.white, borderRadius: 20, padding: 16, flexDirection: "row", alignItems: "center", elevation: 3, shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.07, shadowRadius: 10 },
+  heroIconWrap: { width: 64, height: 64, borderRadius: 32, alignItems: "center", justifyContent: "center", backgroundColor: C.brandLight },
+  heroIconInner: { width: 48, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center", backgroundColor: C.brand, elevation: 3, shadowColor: C.brand, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.25, shadowRadius: 6 },
+  heroPulse: { position: "absolute", width: 64, height: 64, borderRadius: 32, backgroundColor: C.brand + "30" },
+  heroLabel: { fontSize: 15, fontWeight: "800", color: C.text, letterSpacing: 0.2 },
+  heroDesc: { fontSize: 12, color: C.textMid, marginTop: 3, lineHeight: 17 },
+  etaBadge: { alignItems: "center", justifyContent: "center", minWidth: 52, paddingVertical: 8, paddingHorizontal: 10, borderRadius: 14, backgroundColor: C.brandLight, borderWidth: 1, borderColor: C.brandMid },
+  etaBadgeMin: { fontSize: 18, fontWeight: "900", color: C.brand, lineHeight: 22 },
+  etaBadgeUnit: { fontSize: 10, fontWeight: "600", color: C.brand, marginTop: -2 },
+
+  mapCard: { marginHorizontal: 16, borderRadius: 20, overflow: "hidden", backgroundColor: "#e8ecf0", marginBottom: 12, elevation: 3, shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.08, shadowRadius: 10 },
+  mapPlaceholder: { flex: 1, alignItems: "center", justifyContent: "center" },
+  mapPlaceholderTxt: { fontSize: 13, color: C.textMid, marginTop: 8 },
+  mapControls: { position: "absolute", right: 12, top: 12 },
+  mapBtn: { width: 34, height: 34, borderRadius: 10, backgroundColor: C.white, alignItems: "center", justifyContent: "center", elevation: 3, shadowColor: "#000", shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.12, shadowRadius: 4, marginBottom: 6 },
+  mapBottomRow: { position: "absolute", bottom: 10, left: 10, right: 10, flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  mapRestaurantChip: { flexDirection: "row", alignItems: "center", backgroundColor: "rgba(255,255,255,0.92)", paddingHorizontal: 10, paddingVertical: 5, borderRadius: 20, gap: 4, elevation: 2 },
+  mapRestaurantChipTxt: { fontSize: 11, fontWeight: "700", color: C.text },
+  mapEtaChip: { flexDirection: "row", alignItems: "center", backgroundColor: C.white, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 20, elevation: 2 },
+  mapEtaChipTxt: { fontSize: 11, fontWeight: "700", color: C.brand },
+  riderUpdatingChip: { position: "absolute", top: 10, left: 10, flexDirection: "row", alignItems: "center", backgroundColor: "rgba(0,0,0,0.6)", paddingHorizontal: 10, paddingVertical: 5, borderRadius: 20 },
+  riderUpdatingTxt: { fontSize: 11, color: C.white, fontWeight: "600" },
+
+  markerRestaurant: { width: 40, height: 40, borderRadius: 20, backgroundColor: C.white, alignItems: "center", justifyContent: "center", elevation: 5, shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.2, shadowRadius: 5, borderWidth: 2, borderColor: C.brand },
+  markerHome: { width: 36, height: 36, borderRadius: 18, backgroundColor: C.brand, alignItems: "center", justifyContent: "center", elevation: 5, shadowColor: C.brand, shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.4, shadowRadius: 6 },
+  markerRider: { width: 44, height: 44, borderRadius: 22, backgroundColor: C.white, alignItems: "center", justifyContent: "center", elevation: 6, shadowColor: "#000", shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.2, shadowRadius: 6, borderWidth: 2.5, borderColor: C.brand },
+
+  riderCard: { marginHorizontal: 16, marginBottom: 12, backgroundColor: C.white, borderRadius: 20, padding: 14, flexDirection: "row", alignItems: "center", elevation: 3, shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.07, shadowRadius: 10 },
+  riderAvatarWrap: { position: "relative" },
+  riderAvatarRing: { width: 52, height: 52, borderRadius: 26, borderWidth: 2, borderColor: C.brand, overflow: "hidden", alignItems: "center", justifyContent: "center" },
+  riderAvatarImg: { width: 52, height: 52, borderRadius: 26 },
+  riderAvatarFallback: { width: 52, height: 52, borderRadius: 26, backgroundColor: C.bg, alignItems: "center", justifyContent: "center" },
+  riderOnlineDot: { position: "absolute", bottom: 1, right: 1, width: 12, height: 12, borderRadius: 6, backgroundColor: C.green, borderWidth: 2, borderColor: C.white },
+  riderName: { fontSize: 14, fontWeight: "800", color: C.text },
+  riderTagRow: { flexDirection: "row", marginTop: 5, alignItems: "center" },
+  riderTag: { flexDirection: "row", alignItems: "center", backgroundColor: C.brandLight, borderWidth: 1, borderColor: C.brandMid, borderRadius: 20, paddingHorizontal: 8, paddingVertical: 3, gap: 4 },
+  riderTagTxt: { fontSize: 10, fontWeight: "700", color: C.brand },
+  riderAction: { width: 38, height: 38, borderRadius: 19, alignItems: "center", justifyContent: "center" },
+
+  card: { marginHorizontal: 16, marginBottom: 12, backgroundColor: C.white, borderRadius: 20, padding: 16, elevation: 3, shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.07, shadowRadius: 10 },
+  cardHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 16 },
+  cardTitle: { fontSize: 15, fontWeight: "800", color: C.text, letterSpacing: 0.2 },
+  statusPill: { flexDirection: "row", alignItems: "center", paddingHorizontal: 10, paddingVertical: 4, borderRadius: 20, gap: 5 },
+  statusPillDot: { width: 6, height: 6, borderRadius: 3 },
+  statusPillTxt: { fontSize: 11, fontWeight: "700" },
+
+  stepper: { paddingLeft: 4 },
+  stepRow: { flexDirection: "row" },
+  stepLeft: { width: 36, alignItems: "center" },
+  stepLineTop: { width: 2, height: 14, borderRadius: 1 },
+  stepIconWrap: { width: 32, height: 32, borderRadius: 16, borderWidth: 2, alignItems: "center", justifyContent: "center", zIndex: 1 },
+  stepIconPulse: { position: "absolute", width: 32, height: 32, borderRadius: 16, borderWidth: 2, backgroundColor: C.brand + "20" },
+  stepLineBottom: { width: 2, flex: 1, borderRadius: 1, minHeight: 16 },
+  stepContent: { flex: 1, paddingLeft: 14, paddingTop: 6 },
+  stepLabel: { fontSize: 13, color: C.text },
+  stepDesc: { fontSize: 11, color: C.textMid, marginTop: 3, lineHeight: 16 },
+  stepDoneTag: { flexDirection: "row", alignItems: "center", marginTop: 4, gap: 3 },
+  stepDoneTagTxt: { fontSize: 10, fontWeight: "700", color: C.brand },
+
+  dRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: C.border },
+  dLabel: { flexDirection: "row", alignItems: "center", minWidth: 110, gap: 7 },
+  dLabelTxt: { fontSize: 13, color: C.textMid, fontWeight: "500" },
+  dValue: { fontSize: 13, fontWeight: "700", color: C.text, flex: 1, textAlign: "right", marginLeft: 16 },
+
+  itemRow: { flexDirection: "row", alignItems: "center", paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: C.border },
+  itemQtyBadge: { width: 28, height: 28, borderRadius: 14, backgroundColor: C.brand, alignItems: "center", justifyContent: "center", marginRight: 12 },
+  itemQtyTxt: { fontSize: 12, fontWeight: "800", color: C.white },
+  itemName: { flex: 1, fontSize: 13, color: C.text, fontWeight: "500", lineHeight: 18 },
+  itemPrice: { fontSize: 13, fontWeight: "800", color: C.text, marginLeft: 12 },
+
+  ctaBar: { paddingHorizontal: 16, paddingTop: 12, backgroundColor: C.white, borderTopWidth: 1, borderTopColor: C.border, gap: 8, elevation: 10, shadowColor: "#000", shadowOffset: { width: 0, height: -3 }, shadowOpacity: 0.08, shadowRadius: 10 },
+  ctaBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", paddingVertical: 14, borderRadius: 16, gap: 8, elevation: 2, shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.12, shadowRadius: 6 },
+  ctaBtnOutline: { flexDirection: "row", alignItems: "center", justifyContent: "center", paddingVertical: 13, borderRadius: 16, borderWidth: 1.5, borderColor: C.border, backgroundColor: C.white, gap: 8 },
+  ctaBtnTxt: { color: C.white, fontWeight: "700", fontSize: 14, letterSpacing: 0.2 },
+
+  guardIcon: { width: 110, height: 110, borderRadius: 55, alignItems: "center", justifyContent: "center", marginBottom: 20 },
+  guardTitle: { fontSize: 22, fontWeight: "900", textAlign: "center" },
+  guardSub: { fontSize: 14, color: C.textMid, textAlign: "center", marginTop: 8, lineHeight: 21 },
+  primaryBtn: { backgroundColor: C.brand, paddingHorizontal: 32, paddingVertical: 14, borderRadius: 14 },
+  primaryBtnTxt: { color: C.white, fontWeight: "700", fontSize: 15 },
+  errorTitle: { fontSize: 15, color: C.textMid, marginTop: 14, fontWeight: "600" },
+
+  toast: { position: "absolute", top: 60, left: 20, right: 20, zIndex: 999, flexDirection: "row", alignItems: "center", paddingHorizontal: 16, paddingVertical: 13, borderRadius: 16, elevation: 20, shadowColor: "#000", shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.25, shadowRadius: 12 },
+  toastTxt: { flex: 1, color: C.white, fontSize: 13, fontWeight: "600", lineHeight: 18 },
+});
 export default DeliveryTracker;

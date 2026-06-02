@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "2460181149",
+    "project_id": "hochilly-5e029",
+    "storage_bucket": "hochilly-5e029.appspot.com"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:2460181149:android:0000000000000000000000",
+        "android_client_info": {
+          "package_name": "com.houseofchilly.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyB8bEhzlBAr-ETr3mCZWxOHwkDiFv3W1N0"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

@@ -208,7 +208,6 @@
 // export default Signup;
 import React, { useState } from "react";
 import {
-  SafeAreaView,
   ScrollView,
   View,
   Text,
@@ -216,14 +215,19 @@ import {
   TouchableOpacity,
   Image,
   StatusBar,
-  Alert,
+  StyleSheet,
+  ActivityIndicator,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { useToast } from "../../store/toastContext";
 import { Formik } from "formik";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useRouter } from "expo-router";
-import { createUserWithEmailAndPassword, getAuth } from "firebase/auth";
-import { doc, getFirestore, setDoc } from "firebase/firestore";
+import { createUserWithEmailAndPassword } from "firebase/auth";
+import { auth } from "../../config/firebaseConfig";
+import { saveUserProfile } from "../../utils/userService";
+import { SIGNUP_ROLES } from "../../utils/authRouting";
 
 import { Fonts } from "../../constants/Typography";
 import logo from "../../assets/images/logo.png";
@@ -231,9 +235,9 @@ import validationSchema from "../../utils/signupSchema";
 
 const Signup = () => {
   const router = useRouter();
-  const auth = getAuth();
-  const db = getFirestore();
+  const { showSuccess, showError } = useToast();
   const [showPassword, setShowPassword] = useState(false);
+  const [accountRole, setAccountRole] = useState("customer");
 
   const handleSignup = async (values) => {
     try {
@@ -244,232 +248,179 @@ const Signup = () => {
       );
       const user = userCredentials.user;
 
-      // Save all user data to Firestore
-      await setDoc(doc(db, "users", user.uid), {
-        name: values.name,
+      const firestoreRole =
+        accountRole === "driver"
+          ? "rider"
+          : accountRole === "admin"
+            ? "restaurant_admin"
+            : accountRole;
+
+      await saveUserProfile(user.uid, {
         email: values.email,
+        fullName: values.name,
         phoneNumber: values.phoneNumber,
-        createdAt: new Date(),
+        role: firestoreRole,
+        authProvider: "email",
       });
 
-      // Store user info in AsyncStorage
+      await AsyncStorage.setItem("userId", user.uid);
       await AsyncStorage.setItem("userEmail", values.email);
       await AsyncStorage.setItem("userName", values.name);
       await AsyncStorage.setItem("userPhone", values.phoneNumber);
-      
+      await AsyncStorage.setItem("userRole", firestoreRole);
+      await AsyncStorage.removeItem("isGuest");
+
+      showSuccess("Account created! Please sign in.");
       router.replace("/signin");
     } catch (error) {
       if (error.code === "auth/email-already-in-use") {
-        Alert.alert("Sign Up Failed", "This email is already registered.");
+        showError("This email is already registered.");
+      } else if (error.code === "auth/weak-password") {
+        showError("Password should be at least 6 characters.");
       } else {
-        Alert.alert("Error", "Something went wrong. Try again.");
+        showError(error.message || "Something went wrong. Try again.");
       }
     }
   };
 
   return (
-    <SafeAreaView className="flex-1 bg-white">
+    <SafeAreaView style={signupStyles.safe}>
       <StatusBar barStyle="dark-content" backgroundColor="#FFFFFF" />
-      <ScrollView contentContainerStyle={{ flexGrow: 1 }}>
-        <View className="px-6 pt-20 items-center flex-1">
-
-          {/* Logo */}
-          <Image
-            source={logo}
-            style={{ width: 100, height: 60, resizeMode: "contain", marginBottom: 30 }}
-          />
-
-          {/* Title */}
-          <Text
-            className="text-[28px] mb-4 italic"
-            style={{
-              fontFamily: Fonts.Shrikhand,
-              fontWeight: "600",
-              lineHeight: 28,       
-              letterSpacing: -0.56, 
-              textAlignVertical: "bottom",
-              color: "#D42129",
-            }}
-          >
-            Create Account
-          </Text>
-
-          {/* Subtitle */}
-          <Text
-            style={{
-              fontFamily: Fonts.Poppins.Regular,
-              fontSize: 14,
-              color: "#666666",
-              textAlign: "center",
-              marginBottom: 25,
-            }}
-          >
-            Please fill your details to access your account.
-          </Text>
+      <ScrollView
+        contentContainerStyle={{ flexGrow: 1 }}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+      >
+        <View style={signupStyles.container}>
+          <Image source={logo} style={signupStyles.logo} resizeMode="contain" />
+          <Text style={signupStyles.title}>Create account</Text>
+          <Text style={signupStyles.subtitle}>Sign up to start ordering or delivering.</Text>
 
           <Formik
             initialValues={{ name: "", phoneNumber: "", email: "", password: "" }}
             validationSchema={validationSchema}
             onSubmit={handleSignup}
           >
-            {({ handleChange, handleBlur, handleSubmit, values, errors, touched }) => (
-              <View className="w-full">
-                {/* Name */}
-                <Text style={{ fontFamily: Fonts.Poppins.Regular, fontSize: 15, marginBottom: 4, fontWeight: "bold" }}>
-                  Name
-                </Text>
-                <View className="flex-row items-center border border-gray-300 rounded-xl px-3 mb-4">
-                  <Ionicons name="person-outline" size={20} color="#666" />
+            {({ handleChange, handleBlur, handleSubmit, values, errors, touched, isSubmitting }) => (
+              <View style={{ width: "100%" }}>
+                <Text style={signupStyles.sectionLabel}>Account type</Text>
+                <View style={signupStyles.rolePills}>
+                  {SIGNUP_ROLES.map((r) => {
+                    const selected = accountRole === r.id;
+                    return (
+                      <TouchableOpacity
+                        key={r.id}
+                        onPress={() => setAccountRole(r.id)}
+                        style={[signupStyles.rolePill, selected && signupStyles.rolePillActive]}
+                        activeOpacity={0.88}
+                      >
+                        <Ionicons name={r.icon} size={16} color={selected ? "#fff" : "#6B7280"} />
+                        <Text style={[signupStyles.rolePillText, selected && signupStyles.rolePillTextActive]}>
+                          {r.label}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+
+                <Text style={signupStyles.label}>Name</Text>
+                <View style={signupStyles.inputRow}>
+                  <Ionicons name="person-outline" size={20} color="#6B7280" />
                   <TextInput
-                    style={{ flex: 1, fontFamily: Fonts.Urbanist.Medium, color: "#666666", paddingVertical: 12, paddingHorizontal: 8 }}
-                    placeholder="Enter your name..."
-                    placeholderTextColor="#666666"
-                    keyboardType="default"
+                    style={signupStyles.input}
+                    placeholder="Your name"
+                    placeholderTextColor="#9CA3AF"
                     onChangeText={handleChange("name")}
                     onBlur={handleBlur("name")}
                     value={values.name}
+                    returnKeyType="next"
                   />
                 </View>
+                {errors.name && touched.name ? (
+                  <Text style={signupStyles.errorText}>{errors.name}</Text>
+                ) : null}
 
-                {errors.name && touched.name && (
-                  <Text style={{ fontFamily: Fonts.Poppins.Regular, fontSize: 12, color: "red", marginBottom: 4 }}>
-                    {errors.name}
-                  </Text>
-                )}
-
-                {/* Phone Number */}
-                <Text style={{ fontFamily: Fonts.Poppins.Regular, fontSize: 15, marginBottom: 4, fontWeight: "bold" }}>
-                  Phone Number
-                </Text>
-                <View className="flex-row items-center border border-gray-300 rounded-xl px-3 mb-4">
-                  <Ionicons name="call-outline" size={20} color="#666" />
+                <Text style={signupStyles.label}>Phone</Text>
+                <View style={signupStyles.inputRow}>
+                  <Ionicons name="call-outline" size={20} color="#6B7280" />
                   <TextInput
-                    style={{ flex: 1, fontFamily: Fonts.Urbanist.Medium, color: "#666666", paddingVertical: 12, paddingHorizontal: 8 }}
-                    placeholder="Enter your phone number..."
-                    placeholderTextColor="#666666"
+                    style={signupStyles.input}
+                    placeholder="03xx xxxxxxx"
+                    placeholderTextColor="#9CA3AF"
                     keyboardType="phone-pad"
                     onChangeText={handleChange("phoneNumber")}
                     onBlur={handleBlur("phoneNumber")}
                     value={values.phoneNumber}
+                    returnKeyType="next"
                   />
                 </View>
+                {errors.phoneNumber && touched.phoneNumber ? (
+                  <Text style={signupStyles.errorText}>{errors.phoneNumber}</Text>
+                ) : null}
 
-                {errors.phoneNumber && touched.phoneNumber && (
-                  <Text style={{ fontFamily: Fonts.Poppins.Regular, fontSize: 12, color: "red", marginBottom: 4 }}>
-                    {errors.phoneNumber}
-                  </Text>
-                )}
-
-                {/* Email */}
-                <Text style={{ fontFamily: Fonts.Poppins.Regular, fontSize: 15, marginBottom: 4, fontWeight: "bold" }}>
-                  Email
-                </Text>
-                <View className="flex-row items-center border border-gray-300 rounded-xl px-3 mb-4">
-                  <Ionicons name="mail-outline" size={20} color="#666" />
+                <Text style={signupStyles.label}>Email</Text>
+                <View style={signupStyles.inputRow}>
+                  <Ionicons name="mail-outline" size={20} color="#6B7280" />
                   <TextInput
-                    style={{ flex: 1, fontFamily: Fonts.Urbanist.Medium, color: "#666666", paddingVertical: 12, paddingHorizontal: 8 }}
-                    placeholder="Enter your email..."
-                    placeholderTextColor="#666666"
+                    style={signupStyles.input}
+                    placeholder="you@example.com"
+                    placeholderTextColor="#9CA3AF"
                     keyboardType="email-address"
                     autoCapitalize="none"
                     onChangeText={handleChange("email")}
                     onBlur={handleBlur("email")}
                     value={values.email}
+                    returnKeyType="next"
                   />
                 </View>
+                {errors.email && touched.email ? (
+                  <Text style={signupStyles.errorText}>{errors.email}</Text>
+                ) : null}
 
-                {errors.email && touched.email && (
-                  <Text style={{ fontFamily: Fonts.Poppins.Regular, fontSize: 12, color: "red", marginBottom: 4 }}>
-                    {errors.email}
-                  </Text>
-                )}
-
-                {/* Password */}
-                <Text style={{ fontFamily: Fonts.Poppins.Regular, fontSize: 15, marginBottom: 4, fontWeight:"bold" }}>
-                  Password
-                </Text>
-                <View className="flex-row items-center border border-gray-300 rounded-xl px-3 mb-6">
-                  <Ionicons name="lock-closed-outline" size={20} color="#666" />
+                <Text style={signupStyles.label}>Password</Text>
+                <View style={signupStyles.inputRow}>
+                  <Ionicons name="lock-closed-outline" size={20} color="#6B7280" />
                   <TextInput
-                    style={{ flex: 1, fontFamily: Fonts.Urbanist.Regular, color: "#000", paddingVertical: 12, paddingHorizontal: 8 }}
-                    placeholder="Enter password..."
-                    placeholderTextColor="#666666"
+                    style={signupStyles.input}
+                    placeholder="Minimum 6 characters"
+                    placeholderTextColor="#9CA3AF"
                     secureTextEntry={!showPassword}
+                    autoCapitalize="none"
                     onChangeText={handleChange("password")}
                     onBlur={handleBlur("password")}
                     value={values.password}
+                    returnKeyType="done"
                   />
-                  <TouchableOpacity onPress={() => setShowPassword(!showPassword)}>
-                    <Ionicons name={showPassword ? "eye-off" : "eye"} size={20} color="#666" />
+                  <TouchableOpacity onPress={() => setShowPassword(!showPassword)} style={{ padding: 6 }}>
+                    <Ionicons name={showPassword ? "eye-off" : "eye"} size={20} color="#6B7280" />
                   </TouchableOpacity>
                 </View>
+                {errors.password && touched.password ? (
+                  <Text style={signupStyles.errorText}>{errors.password}</Text>
+                ) : null}
 
-                {errors.password && touched.password && (
-                  <Text style={{ fontFamily: Fonts.Poppins.Regular, fontSize: 12, color: "red", marginBottom: 4 }}>
-                    {errors.password}
-                  </Text>
-                )}
-
-                {/* Sign Up */}
                 <TouchableOpacity
                   onPress={handleSubmit}
-                  style={{ backgroundColor: "#D42129", paddingVertical: 14, borderRadius: 24, alignItems: "center", marginBottom: 20 }}
+                  disabled={isSubmitting}
+                  style={[signupStyles.primaryBtn, isSubmitting && { opacity: 0.7 }]}
+                  activeOpacity={0.9}
                 >
-                  <Text style={{ fontFamily: Fonts.Poppins.Regular, fontSize: 14, color: "#FFFFFF" }}>
-                    Sign Up
-                  </Text>
+                  {isSubmitting ? (
+                    <ActivityIndicator color="#fff" />
+                  ) : (
+                    <>
+                      <Text style={signupStyles.primaryBtnText}>Create account</Text>
+                      <Ionicons name="arrow-forward" size={18} color="#fff" />
+                    </>
+                  )}
                 </TouchableOpacity>
 
-                {/* OR Divider */}
-                <View className="flex-row items-center my-4">
-                  <View className="flex-1 h-[1px] bg-gray-300" />
-                  <Text style={{ fontFamily: Fonts.Poppins.Medium, fontSize: 12, color: "#666", marginHorizontal: 8 }}>OR</Text>
-                  <View className="flex-1 h-[1px] bg-gray-300" />
-                </View>
-
-                {/* Google Sign-in */}
-                <TouchableOpacity
-                  style={{
-                    marginBottom: 16,
-                    alignSelf: "center",
-                  }}
-                  activeOpacity={0.85}
-                >
-                  <View
-                    style={{
-                      flexDirection: "row",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      backgroundColor: "#fff",
-                      borderRadius: 20,
-                      paddingHorizontal: 24,
-                      paddingVertical: 10,
-                      shadowColor: "#000",
-                      shadowOffset: { width: 0, height: 4 },
-                      shadowOpacity: 0.1,
-                      shadowRadius: 4,
-                      elevation: 5,
-                    }}
-                  >
-                    <Ionicons name="logo-google" size={22} color="#D42129" style={{ marginRight: 10 }} />
-                    <Text style={{ fontFamily: Fonts.Poppins.Medium, fontSize: 14, color: "#000000" }}>
-                      Sign in with Google
-                    </Text>
-                  </View>
-                </TouchableOpacity>
-
-                {/* Footer */}
-                <View className="flex-row justify-center mt-20">
-                  <Text style={{ fontFamily: Fonts.Poppins.Regular, color: "#666", fontSize: 15, fontWeight:"bold"}}>
-                    Already have an account?{" "}
-                  </Text>
-                  <TouchableOpacity onPress={() => router.push("/signin")}>
-                    <Text style={{ fontFamily: Fonts.Poppins.Medium, color: "#D42129", fontSize: 15, fontWeight:"bold" }}>
-                      Sign In
-                    </Text>
+                <View style={signupStyles.footerRow}>
+                  <Text style={signupStyles.footerText}>Already have an account?</Text>
+                  <TouchableOpacity onPress={() => router.push("/signin")} activeOpacity={0.85}>
+                    <Text style={signupStyles.footerLink}> Sign in</Text>
                   </TouchableOpacity>
                 </View>
-
               </View>
             )}
           </Formik>
@@ -478,6 +429,84 @@ const Signup = () => {
     </SafeAreaView>
   );
 };
+
+const signupStyles = StyleSheet.create({
+  safe: { flex: 1, backgroundColor: "#FFFFFF" },
+  container: {
+    flex: 1,
+    paddingHorizontal: 24,
+    paddingTop: 28,
+    paddingBottom: 24,
+    alignItems: "center",
+  },
+  logo: { width: 110, height: 64, marginTop: 18, marginBottom: 24 },
+  title: { fontFamily: Fonts.Poppins.Medium, fontSize: 26, fontWeight: "800", color: "#111" },
+  subtitle: {
+    fontFamily: Fonts.Poppins.Regular,
+    fontSize: 14,
+    color: "#6B7280",
+    textAlign: "center",
+    marginTop: 8,
+    marginBottom: 24,
+  },
+  sectionLabel: {
+    fontFamily: Fonts.Poppins.Medium,
+    fontSize: 12,
+    color: "#6B7280",
+    marginBottom: 10,
+    textTransform: "uppercase",
+    letterSpacing: 0.6,
+  },
+  rolePills: { flexDirection: "row", gap: 10, marginBottom: 18 },
+  rolePill: {
+    flex: 1,
+    borderWidth: 1,
+    borderColor: "#E5E7EB",
+    backgroundColor: "#F9FAFB",
+    borderRadius: 999,
+    paddingVertical: 10,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+  },
+  rolePillActive: { backgroundColor: "#CF2526", borderColor: "#CF2526" },
+  rolePillText: { fontFamily: Fonts.Poppins.Medium, fontWeight: "800", fontSize: 12, color: "#6B7280" },
+  rolePillTextActive: { color: "#fff" },
+  label: { fontFamily: Fonts.Poppins.Regular, fontSize: 14, marginBottom: 6, fontWeight: "bold", color: "#111" },
+  inputRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    borderWidth: 1,
+    borderColor: "#E5E7EB",
+    backgroundColor: "#FFFFFF",
+    borderRadius: 14,
+    paddingHorizontal: 12,
+    marginBottom: 12,
+  },
+  input: {
+    flex: 1,
+    fontFamily: Fonts.Urbanist.Medium,
+    color: "#111",
+    paddingVertical: 12,
+    paddingHorizontal: 10,
+  },
+  errorText: { fontFamily: Fonts.Poppins.Regular, fontSize: 12, color: "#DC2626", marginTop: -6, marginBottom: 10 },
+  primaryBtn: {
+    backgroundColor: "#CF2526",
+    paddingVertical: 14,
+    borderRadius: 24,
+    alignItems: "center",
+    justifyContent: "center",
+    flexDirection: "row",
+    gap: 8,
+    marginTop: 6,
+  },
+  primaryBtnText: { fontFamily: Fonts.Poppins.Medium, fontSize: 14, color: "#FFFFFF", fontWeight: "800" },
+  footerRow: { flexDirection: "row", justifyContent: "center", marginTop: 18 },
+  footerText: { fontFamily: Fonts.Poppins.Regular, color: "#6B7280", fontSize: 14 },
+  footerLink: { fontFamily: Fonts.Poppins.Medium, color: "#CF2526", fontSize: 14, fontWeight: "800" },
+});
 
 export default Signup;
 

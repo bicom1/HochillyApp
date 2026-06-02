@@ -1,6 +1,7 @@
 import React from "react";
 import { Platform, View, StyleSheet } from "react-native";
-import { Tabs, useRouter } from "expo-router";
+import { Tabs } from "expo-router";
+import { useCart } from "../../store/cartContext";
 import { Ionicons, Feather } from "@expo/vector-icons";
 import Animated, {
   useAnimatedStyle,
@@ -19,7 +20,8 @@ const TAB_BAR_HEIGHT = Platform.OS === "ios" ? 90 : 75;
 const SAFE_AREA_BOTTOM = Platform.OS === "ios" ? 34 : 0;
 
 const TabLayout = () => {
-  const router = useRouter();
+  const { getCartItemCount } = useCart();
+  const cartCount = getCartItemCount();
   const [activeTab, setActiveTab] = React.useState(2);
   const animatedIndex = useSharedValue(2);
 
@@ -150,7 +152,7 @@ const TabLayout = () => {
           name="favorites"
           options={{
             title: "Cart",
-            tabBarBadge: 2,
+            tabBarBadge: cartCount > 0 ? cartCount : undefined,
             tabBarBadgeStyle: styles.badge,
             tabBarIcon: ({ color, size, focused }) => (
               <ElevatedIcon
@@ -162,12 +164,6 @@ const TabLayout = () => {
                 index={3}
               />
             ),
-          }}
-          listeners={{
-            tabPress: (e) => {
-              e.preventDefault();
-              router.push("/menu/chicken-burger");
-            },
           }}
         />
 

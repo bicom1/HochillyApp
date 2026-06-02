@@ -10,6 +10,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { useToast } from "../store/toastContext";
 
 const logo = require("../assets/images/logo.png");
 const entryImg = require("../assets/images/Frame.png");
@@ -17,9 +18,11 @@ const bgHome = require("../assets/images/bghome.png");
 
 export default function Index() {
   const router = useRouter();
+  const { showSuccess } = useToast();
 
   const handleGuest = async () => {
     await AsyncStorage.setItem("isGuest", "true");
+    showSuccess("Continuing as guest");
     router.push("/home");
   };
 

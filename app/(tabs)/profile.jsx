@@ -3,26 +3,29 @@ import { View, Text, TouchableOpacity, Alert, ScrollView, ActivityIndicator } fr
 import React, { useEffect, useState } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useRouter } from "expo-router";
-import { getAuth, signOut } from "firebase/auth";
-import { collection, getDocs, query, where } from "firebase/firestore";
-import { db } from "../../config/firebaseConfig";
+import { signOut } from "firebase/auth";
+import { auth } from "../../config/firebaseConfig";
+import { fetchUserOrders } from "../../utils/orderService";
+import { useCart } from "../../store/cartContext";
+import { useToast } from "../../store/toastContext";
 import Ionicons from "@expo/vector-icons/Ionicons";
+import { isAdminRole, isDriverRole } from "../../utils/authRouting";
 
 export default function Profile() {
   const router = useRouter();
-  const auth = getAuth();
+  const { clearCartForLogout } = useCart();
+  const { showSuccess, showError, showInfo } = useToast();
   const [userEmail, setUserEmail] = useState(null);
-  const [stats, setStats] = useState({
-    bookings: 0,
-    favorites: 0,
-    reviews: 0,
-  });
+  const [userRole, setUserRole] = useState("customer");
+  const [orderCount, setOrderCount] = useState(0);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     const fetchUserEmail = async () => {
       const email = await AsyncStorage.getItem("userEmail");
+      const role = await AsyncStorage.getItem("userRole");
       setUserEmail(email);
+      setUserRole(role || "customer");
     };
 
     fetchUserEmail();
@@ -39,49 +42,10 @@ export default function Profile() {
   const fetchUserStats = async () => {
     try {
       setLoading(true);
-
-      // Fetch bookings count
-      const bookingsQuery = query(
-        collection(db, "bookings"),
-        where("email", "==", userEmail)
-      );
-      const bookingsSnapshot = await getDocs(bookingsQuery);
-      const bookingsCount = bookingsSnapshot.size;
-
-      // Fetch favorites count
-      let favoritesCount = 0;
-      try {
-        const favoritesQuery = query(
-          collection(db, "favorites"),
-          where("userEmail", "==", userEmail)
-        );
-        const favoritesSnapshot = await getDocs(favoritesQuery);
-        favoritesCount = favoritesSnapshot.size;
-      } catch (error) {
-        console.log("Favorites collection might not exist yet");
-      }
-
-      // Fetch reviews count
-      let reviewsCount = 0;
-      try {
-        const reviewsQuery = query(
-          collection(db, "reviews"),
-          where("email", "==", userEmail)
-        );
-        const reviewsSnapshot = await getDocs(reviewsQuery);
-        reviewsCount = reviewsSnapshot.size;
-      } catch (error) {
-        console.log("Reviews collection might not exist yet");
-      }
-
-      setStats({
-        bookings: bookingsCount,
-        favorites: favoritesCount,
-        reviews: reviewsCount,
-      });
+      const orders = await fetchUserOrders();
+      setOrderCount(orders.length);
     } catch (error) {
-      console.error("Error fetching stats:", error);
-      Alert.alert("Error", "Could not load profile statistics");
+      console.error("Error fetching orders:", error);
     } finally {
       setLoading(false);
     }
@@ -94,33 +58,44 @@ export default function Profile() {
       [
         {
           text: "Cancel",
-          style: "cancel"
+          style: "cancel",
+          onPress: () => showInfo("Sign out cancelled"),
         },
         {
           text: "Logout",
           style: "destructive",
           onPress: async () => {
             try {
+              await clearCartForLogout();
               await signOut(auth);
-              await AsyncStorage.removeItem("userEmail");
+              await AsyncStorage.multiRemove([
+                "userId",
+                "userEmail",
+                "userName",
+                "userPhone",
+                "userRole",
+                "userProfileImage",
+                "isGuest",
+              ]);
               setUserEmail(null);
-              Alert.alert("Logged out", "You have been logged out successfully.");
+              setOrderCount(0);
+              showSuccess("Signed out successfully");
               router.push("/signin");
             } catch (error) {
               console.error("Logout error:", error);
-              Alert.alert("Logout Error", "Error while logging out");
+              showError("Failed to sign out. Please try again.");
             }
-          }
-        }
+          },
+        },
       ]
     );
   };
 
-  const handleMyBookings = () => {
-    router.push("/history");
+  const handleMyOrders = () => {
+    router.push("/settings/Myorders");
   };
 
-  const handleFavorites = () => {
+  const handleCart = () => {
     router.push("/(tabs)/favorites");
   };
 
@@ -132,8 +107,8 @@ export default function Profile() {
     router.push("/(tabs)/delivery");
   };
 
-  const handleKitchen = () => {
-    router.push("/(tabs)/kitchen");
+  const handleRiderPanel = () => {
+    router.push("/rider");
   };
 
   const handleSignup = () => {
@@ -159,6 +134,11 @@ export default function Profile() {
             <Text className="text-white/80 text-sm mt-1">
               {userEmail}
             </Text>
+          )}
+          {isAdminRole(userRole) && (
+            <View className="bg-white/25 px-3 py-1 rounded-full mt-2">
+              <Text className="text-white text-xs font-bold">Staff · full access</Text>
+            </View>
           )}
         </View>
       </View>
@@ -192,32 +172,17 @@ export default function Profile() {
                   <ActivityIndicator size="small" color="#f49b33" />
                 </View>
               ) : (
-                <View className="flex-row justify-around">
-                  <TouchableOpacity 
-                    className="items-center"
-                    onPress={handleMyBookings}
-                  >
-                    <Text className="text-[#CF2526] text-2xl font-bold">
-                      {stats.bookings}
-                    </Text>
-                    <Text className="text-white/70 text-xs mt-1">Bookings</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity 
-                    className="items-center"
-                    onPress={handleFavorites}
-                  >
-                    <Text className="text-[#CF2526] text-2xl font-bold">
-                      {stats.favorites}
-                    </Text>
-                    <Text className="text-white/70 text-xs mt-1">Favorites</Text>
-                  </TouchableOpacity>
-                  <View className="items-center">
-                    <Text className="text-[#CF2526] text-2xl font-bold">
-                      {stats.reviews}
-                    </Text>
-                    <Text className="text-white/70 text-xs mt-1">Reviews</Text>
-                  </View>
-                </View>
+                <TouchableOpacity
+                  className="items-center py-2"
+                  onPress={handleMyOrders}
+                >
+                  <Text className="text-[#CF2526] text-3xl font-bold">
+                    {orderCount}
+                  </Text>
+                  <Text className="text-gray-600 text-sm mt-1 font-medium">
+                    Orders placed
+                  </Text>
+                </TouchableOpacity>
               )}
             </View>
 
@@ -225,16 +190,16 @@ export default function Profile() {
             <View className="space-y-3">
               <TouchableOpacity 
                 className="bg-[#474747] rounded-xl p-4 flex-row items-center justify-between"
-                onPress={handleMyBookings}
+                onPress={handleMyOrders}
               >
                 <View className="flex-row items-center">
-                  <Ionicons name="calendar" size={24} color="#f49b33" />
+                  <Ionicons name="receipt" size={24} color="#f49b33" />
                   <View className="ml-3">
                     <Text className="text-white text-base font-semibold">
-                      My Bookings
+                      My Orders
                     </Text>
                     <Text className="text-white/60 text-xs mt-0.5">
-                      View your reservation history
+                      Date, items, quantity & tracking
                     </Text>
                   </View>
                 </View>
@@ -243,16 +208,16 @@ export default function Profile() {
 
               <TouchableOpacity 
                 className="bg-[#474747] rounded-xl p-4 flex-row items-center justify-between mt-3"
-                onPress={handleFavorites}
+                onPress={handleCart}
               >
                 <View className="flex-row items-center">
-                  <Ionicons name="heart" size={24} color="#f49b33" />
+                  <Ionicons name="cart" size={24} color="#f49b33" />
                   <View className="ml-3">
                     <Text className="text-white text-base font-semibold">
-                      Favorite Restaurants
+                      My Cart
                     </Text>
                     <Text className="text-white/60 text-xs mt-0.5">
-                      Your saved restaurants
+                      View items in your cart
                     </Text>
                   </View>
                 </View>
@@ -277,23 +242,23 @@ export default function Profile() {
                 <Ionicons name="chevron-forward" size={24} color="#f49b33" />
               </TouchableOpacity>
 
-              <TouchableOpacity 
-                className="bg-[#474747] rounded-xl p-4 flex-row items-center justify-between mt-3"
-                onPress={handleKitchen}
-              >
-                <View className="flex-row items-center">
-                  <Ionicons name="restaurant" size={24} color="#f49b33" />
-                  <View className="ml-3">
-                    <Text className="text-white text-base font-semibold">
-                      Kitchen
-                    </Text>
-                    <Text className="text-white/60 text-xs mt-0.5">
-                      Manage orders (Staff)
-                    </Text>
+              {isDriverRole(userRole) && (
+                <TouchableOpacity
+                  className="bg-[#474747] rounded-xl p-4 flex-row items-center justify-between mt-3"
+                  onPress={handleRiderPanel}
+                >
+                  <View className="flex-row items-center">
+                    <Ionicons name="bicycle" size={24} color="#f49b33" />
+                    <View className="ml-3">
+                      <Text className="text-white text-base font-semibold">Driver Dashboard</Text>
+                      <Text className="text-white/60 text-xs mt-0.5">
+                        Accept deliveries & share live location
+                      </Text>
+                    </View>
                   </View>
-                </View>
-                <Ionicons name="chevron-forward" size={24} color="#f49b33" />
-              </TouchableOpacity>
+                  <Ionicons name="chevron-forward" size={24} color="#f49b33" />
+                </TouchableOpacity>
+              )}
 
               <TouchableOpacity 
                 className="bg-[#474747] rounded-xl p-4 flex-row items-center justify-between mt-3"
@@ -315,12 +280,12 @@ export default function Profile() {
             </View>
 
             {/* Quick Stats Card */}
-            {!loading && stats.bookings > 0 && (
+            {!loading && orderCount > 0 && (
               <View className="bg-[#f49b33]/10 border border-[#f49b33]/30 rounded-xl p-4 mt-6">
                 <View className="flex-row items-center">
                   <Ionicons name="trophy" size={24} color="#f49b33" />
                   <Text className="text-white ml-3 flex-1">
-                    You've made {stats.bookings} {stats.bookings === 1 ? 'reservation' : 'reservations'}! 🎉
+                    You have placed {orderCount} {orderCount === 1 ? "order" : "orders"} with us!
                   </Text>
                 </View>
               </View>

@@ -5,7 +5,14 @@
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
-    "scheme": "dinetime",
+    "scheme": "com.muhammadmaazkhan.houseofchilly",
+    "linking": {
+      "scheme": "com.muhammadmaazkhan.houseofchilly",
+      "prefixes": [
+        "com.muhammadmaazkhan.houseofchilly://",
+        "https://hochilly-5e029.firebaseapp.com"
+      ]
+    },
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
     "ios": {
@@ -15,15 +22,18 @@
         "CFBundleURLTypes": [
           {
             "CFBundleURLSchemes": [
-              "dinetime"
+              "com.muhammadmaazkhan.houseofchilly",
+              "com.googleusercontent.apps.146349655334-eiqh0jq15t4e87potm2pu672jpfdj76q"
             ]
           }
         ],
-        "NSUserNotificationUsageDescription": "We use notifications to update you about your order status and delivery progress."
+        "NSUserNotificationUsageDescription": "We use notifications to update you about your order status and delivery progress.",
+        "NSLocationWhenInUseUsageDescription": "We use your location to deliver your order to the right address.",
+        "NSLocationAlwaysAndWhenInUseUsageDescription": "We use your location to track your delivery in real-time."
       }
     },
     "android": {
-      "package": "com.muhammadmaazkhan.houseofchilly",
+      "package": "com.houseofchilly.app",
       "googleServicesFile": "./google-services.json",
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
@@ -34,7 +44,9 @@
       "edgeToEdgeEnabled": true,
       "predictiveBackGestureEnabled": false,
       "permissions": [
-        "NOTIFICATIONS"
+        "NOTIFICATIONS",
+        "ACCESS_FINE_LOCATION",
+        "ACCESS_COARSE_LOCATION"
       ],
       "notification": {
         "icon": "./assets/images/notification-icon.png",
@@ -62,10 +74,18 @@
       "@react-native-community/datetimepicker",
       "expo-font",
       "expo-web-browser",
-      "@react-native-google-signin/google-signin",
       "expo-notifications",
       "@react-native-firebase/app",
-      "@react-native-firebase/messaging"
+      "@react-native-firebase/messaging",
+      "@react-native-firebase/auth",
+      [
+        "expo-location",
+        {
+          "locationAlwaysAndWhenInUsePermission": "We use your location to deliver your order to the right address.",
+          "locationWhenInUsePermission": "We use your location to deliver your order to the right address.",
+          "isAndroidBackgroundLocationEnabled": false
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

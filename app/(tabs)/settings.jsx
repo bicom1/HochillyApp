@@ -13,19 +13,25 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { signOut } from "firebase/auth";
 import { auth, db } from "../../config/firebaseConfig";
-import { collection, getDocs, query, where } from "firebase/firestore";
+import { doc, getDoc } from "firebase/firestore";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useFocusEffect } from "@react-navigation/native";
+import { useCart } from "../../store/cartContext";
+import { useToast } from "../../store/toastContext";
+import { isAdminRole } from "../../utils/authRouting";
 
 const Settings = () => {
   const router = useRouter();
+  const { clearCartForLogout } = useCart();
+  const { showSuccess, showError, showInfo } = useToast();
   const [userEmail, setUserEmail] = useState(null);
   const [userName, setUserName] = useState("");
   const [profileImage, setProfileImage] = useState(null);
   const [notificationsEnabled, setNotificationsEnabled] = useState(true);
   const [emailUpdates, setEmailUpdates] = useState(true);
   const [loading, setLoading] = useState(false);
+  const [userRole, setUserRole] = useState("customer");
 
   // Reload user data when screen comes into focus
   useFocusEffect(
@@ -44,19 +50,18 @@ const Settings = () => {
       const email = await AsyncStorage.getItem("userEmail");
       const name = await AsyncStorage.getItem("userName");
       const savedImage = await AsyncStorage.getItem("userProfileImage");
-      
+      const role = await AsyncStorage.getItem("userRole");
+
       setUserEmail(email);
+      setUserRole(role || "customer");
       setUserName(name || "");
       setProfileImage(savedImage);
 
-      // Also try to load from Firestore
-      if (email) {
-        const usersRef = collection(db, "users");
-        const q = query(usersRef, where("email", "==", email));
-        const snapshot = await getDocs(q);
-        
-        if (!snapshot.empty) {
-          const userData = snapshot.docs[0].data();
+      const uid = await AsyncStorage.getItem("userId");
+      if (uid) {
+        const snap = await getDoc(doc(db, "users", uid));
+        if (snap.exists()) {
+          const userData = snap.data();
           if (userData.fullName) {
             setUserName(userData.fullName);
             await AsyncStorage.setItem("userName", userData.fullName);
@@ -81,18 +86,31 @@ const Settings = () => {
 
   const handleSignOut = () => {
     Alert.alert("Sign Out", "Are you sure you want to sign out?", [
-      { text: "Cancel", style: "cancel" },
+      { text: "Cancel", style: "cancel", onPress: () => showInfo("Sign out cancelled") },
       {
         text: "Sign Out",
         style: "destructive",
         onPress: async () => {
           try {
             setLoading(true);
+            await clearCartForLogout();
             await signOut(auth);
-            await AsyncStorage.clear();
+            await AsyncStorage.multiRemove([
+              "userId",
+              "userEmail",
+              "userName",
+              "userPhone",
+              "userRole",
+              "userProfileImage",
+              "isGuest",
+              "cart",
+              "restaurantId",
+              "lastSelectedMenuItem",
+            ]);
+            showSuccess("Signed out successfully");
             router.replace("/(auth)/signin");
           } catch (error) {
-            Alert.alert("Error", "Failed to sign out. Please try again.");
+            showError("Failed to sign out. Please try again.");
           } finally {
             setLoading(false);
           }
@@ -182,6 +200,35 @@ const Settings = () => {
           onPress={() => router.push("/settings/Myorders")}
           rightElement={<Ionicons name="chevron-forward" size={20} color="#000" />}
         />
+
+        {isAdminRole(userRole) && (
+          <>
+            <View className="mx-4 mt-4 mb-2 px-1">
+              <Text className="text-[#CF2526] text-xs font-bold uppercase tracking-wide">
+                Staff tools
+              </Text>
+              <Text className="text-[#666666] text-xs mt-1">
+                Manage the restaurant from the same app
+              </Text>
+            </View>
+            <SettingItem
+              icon="list-outline"
+              iconColor="#CF2526"
+              title="Manage all orders"
+              subtitle="Accept, cook, ready — every order"
+              onPress={() => router.push("/settings/manage-orders")}
+              rightElement={<Ionicons name="chevron-forward" size={20} color="#000" />}
+            />
+            <SettingItem
+              icon="restaurant-outline"
+              iconColor="#CF2526"
+              title="Manage menu"
+              subtitle="Add, edit, or remove menu items"
+              onPress={() => router.push("/settings/manage-menu")}
+              rightElement={<Ionicons name="chevron-forward" size={20} color="#000" />}
+            />
+          </>
+        )}
 
         <SettingItem
           icon="card-outline"

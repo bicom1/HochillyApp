@@ -193,6 +193,9 @@ import React, { useState, useEffect } from "react";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useCart } from "../../store/cartContext";
 import { useRouter } from "expo-router";
+import { useToast } from "../../store/toastContext";
+import { getCartItemImage } from "../../utils/cartHelpers";
+import { useLocation } from "../../store/locationContext";
 
 const CartComponent = ({ visible, onClose }) => {
   const {
@@ -200,11 +203,13 @@ const CartComponent = ({ visible, onClose }) => {
     removeFromCart,
     incrementQuantity,
     decrementQuantity,
-    getCartTotal,
     getCartItemCount,
+    lastPlacedOrder,
   } = useCart();
 
   const router = useRouter();
+  const { showError, showInfo } = useToast();
+  const { getDisplayInfo, openLocationModal } = useLocation();
 
   const [selectedIds, setSelectedIds] = useState([]);
   const [selectAll, setSelectAll] = useState(false);
@@ -212,27 +217,24 @@ const CartComponent = ({ visible, onClose }) => {
   const menuItems = cart.filter((item) => item.type === "menu" || !item.type);
   const sideItems = cart.filter((item) => item.type === "side");
 
-  // Calculate totals
-  const subtotal = cart.reduce((sum, item) => sum + item.price * item.quantity, 0);
-  const deliveryFee = 50; // example
-  const discount = subtotal * 0.05; // 5%
-  const total = subtotal + deliveryFee - discount;
-
   // Select/Deselect all
   const toggleSelectAll = () => {
     if (selectAll) {
       setSelectedIds([]);
     } else {
-      setSelectedIds(cart.map((item) => item.id));
+      setSelectedIds(cart.map(itemKey));
     }
     setSelectAll(!selectAll);
   };
 
-  const toggleItem = (id) => {
-    if (selectedIds.includes(id)) {
-      setSelectedIds(selectedIds.filter((i) => i !== id));
+  const itemKey = (item) => `${item.id}_${item.type || "menu"}`;
+
+  const toggleItem = (item) => {
+    const key = itemKey(item);
+    if (selectedIds.includes(key)) {
+      setSelectedIds(selectedIds.filter((i) => i !== key));
     } else {
-      setSelectedIds([...selectedIds, id]);
+      setSelectedIds([...selectedIds, key]);
     }
   };
 
@@ -246,35 +248,45 @@ const CartComponent = ({ visible, onClose }) => {
       `Remove ${item.name} from cart?`,
       [
         { text: "Cancel", style: "cancel" },
-        { text: "Remove", style: "destructive", onPress: () => removeFromCart(item.id, item.type) },
+        {
+          text: "Remove",
+          style: "destructive",
+          onPress: () => removeFromCart(item.id, item.type),
+        },
       ]
     );
   };
 
   const handleCheckout = () => {
     if (cart.length === 0) {
-      Alert.alert("Cart Empty", "Add items first");
+      showError("Add items to cart first");
       return;
     }
     onClose();
     router.push("/checkout");
   };
 
-  const getImageSource = (img) => {
-    if (!img) return require("../../assets/images/logo.png");
-    if (typeof img === "string") return { uri: img };
-    return img;
+  const handleQuantityChange = (item, action) => {
+    if (action === "increment") {
+      incrementQuantity(item.id, item.type);
+      showInfo(`Quantity updated: ${item.quantity + 1}`);
+    } else {
+      decrementQuantity(item.id, item.type);
+      if (item.quantity > 1) {
+        showInfo(`Quantity updated: ${item.quantity - 1}`);
+      }
+    }
   };
 
   const renderItem = (item) => (
     <View
-      key={item.id}
+      key={itemKey(item)}
       className="bg-white shadow-md rounded-xl p-4 mb-3 flex-row items-center"
     >
       {/* Checkbox */}
-      <TouchableOpacity onPress={() => toggleItem(item.id)}>
+      <TouchableOpacity onPress={() => toggleItem(item)}>
         <Ionicons
-          name={selectedIds.includes(item.id) ? "checkbox-outline" : "square-outline"}
+          name={selectedIds.includes(itemKey(item)) ? "checkbox-outline" : "square-outline"}
           size={20}
           color="#CF2526"
         />
@@ -282,7 +294,7 @@ const CartComponent = ({ visible, onClose }) => {
 
       {/* Image */}
       <Image
-        source={getImageSource(item.image)}
+        source={getCartItemImage(item)}
         className="w-20 h-20 rounded-lg mx-3"
         resizeMode="cover"
       />
@@ -307,7 +319,7 @@ const CartComponent = ({ visible, onClose }) => {
 
         <View className="flex-row items-center mt-3">
           <TouchableOpacity
-            onPress={() => decrementQuantity(item.id, item.type)}
+            onPress={() => handleQuantityChange(item, "decrement")}
             className="bg-white p-2 rounded-full shadow-md"
             style={{
               shadowColor: "#000",
@@ -323,7 +335,7 @@ const CartComponent = ({ visible, onClose }) => {
           <Text className="text-black px-3 font-bold text-sm">{item.quantity}</Text>
 
           <TouchableOpacity
-            onPress={() => incrementQuantity(item.id, item.type)}
+            onPress={() => handleQuantityChange(item, "increment")}
             className="bg-white p-2 rounded-full shadow-md"
             style={{
               shadowColor: "#000",
@@ -368,11 +380,49 @@ const CartComponent = ({ visible, onClose }) => {
           </View>
 
           <ScrollView className="p-4" showsVerticalScrollIndicator={false}>
+            {/* Delivery / Pickup summary (end-to-end feel) */}
+            <TouchableOpacity
+              onPress={() => openLocationModal?.()}
+              activeOpacity={0.85}
+              className="bg-[#F8F8F8] border border-gray-200 rounded-2xl p-4 mb-4"
+            >
+              <View className="flex-row items-center justify-between">
+                <View className="flex-row items-center flex-1 pr-2">
+                  <Ionicons
+                    name={getDisplayInfo()?.title === "Home" ? "storefront-outline" : "location-outline"}
+                    size={18}
+                    color="#CF2526"
+                  />
+                  <Text className="text-black font-bold ml-2">
+                    {getDisplayInfo()?.title || "Delivery"}
+                  </Text>
+                </View>
+                <Ionicons name="chevron-forward" size={18} color="#9CA3AF" />
+              </View>
+              <Text className="text-gray-500 text-xs mt-2" numberOfLines={2}>
+                {getDisplayInfo()?.subtitle || "Tap to set delivery address"}
+              </Text>
+            </TouchableOpacity>
+
             {cart.length === 0 ? (
               <View className="items-center mt-10">
                 <Ionicons name="cart-outline" size={80} color="#666" />
                 <Text className="text-black text-center mt-4 text-lg">Cart is empty</Text>
                 <Text className="text-gray-400 text-center mt-2">Add items to get started</Text>
+                {lastPlacedOrder?.id ? (
+                  <TouchableOpacity
+                    onPress={() => {
+                      onClose?.();
+                      router.push({
+                        pathname: "/settings/Myorders",
+                      });
+                    }}
+                    className="mt-6 bg-white border border-gray-200 px-6 py-3 rounded-full"
+                    activeOpacity={0.88}
+                  >
+                    <Text className="text-black font-bold">View previous orders</Text>
+                  </TouchableOpacity>
+                ) : null}
               </View>
             ) : (
               <>
@@ -402,30 +452,13 @@ const CartComponent = ({ visible, onClose }) => {
 
           {/* Footer */}
           {cart.length > 0 && (
-            <View className="p-4 bg-white"> 
-              {[{ label: "Subtotal", value: subtotal },
-                { label: "Delivery Fee", value: deliveryFee },
-                { label: "Discount (5%)", value: discount }].map((item, index) => (
-                <View key={index} className="flex-row justify-between py-2 border-b border-dashed border-gray-300">
-                  <Text className="text-gray-700">{item.label}</Text>
-                  <Text className="text-gray-700">Rs. {item.value.toFixed(2)}</Text>
-                </View>
-              ))}
-
-              <View className="flex-row justify-between py-3 mt-2 border-t border-gray-400">
-                <Text className="text-black text-lg font-bold">Total</Text>
-                <Text className="text-black text-lg font-bold">Rs. {total.toFixed(2)}</Text>
-              </View>
-
-            <TouchableOpacity
-  onPress={handleCheckout}
-  className="bg-[#CF2526] py-4 px-6 rounded-full items-center mt-3 self-center w-[50%]"
->
-  <Text className="text-white font-bold text-lg">
-    Checkout
-  </Text>
-</TouchableOpacity>
-
+            <View className="p-4 bg-white border-t border-dashed border-gray-300">
+              <TouchableOpacity
+                onPress={handleCheckout}
+                className="bg-[#CF2526] py-4 px-6 rounded-full items-center self-center w-[50%]"
+              >
+                <Text className="text-white font-bold text-lg">Checkout</Text>
+              </TouchableOpacity>
             </View>
           )}
         </View>

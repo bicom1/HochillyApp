@@ -11,14 +11,18 @@ import {
 import React, { useState, useEffect } from "react";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
-import { collection, getDocs, query, where, updateDoc, doc, addDoc } from "firebase/firestore";
-import { db } from "../../config/firebaseConfig";
+import { doc, getDoc } from "firebase/firestore";
+import { auth, db } from "../../config/firebaseConfig";
+import { saveUserProfile } from "../../utils/userService";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import * as ImagePicker from "expo-image-picker";
+import { useToast } from "../../store/toastContext";
+import { sendPasswordResetLink, mapPasswordResetError } from "../../utils/passwordReset";
 
 const EditProfile = () => {
   const router = useRouter();
+  const { showSuccess, showError } = useToast();
   const [loading, setLoading] = useState(false);
   const [userEmail, setUserEmail] = useState(null);
   const [profileImage, setProfileImage] = useState(null);
@@ -59,14 +63,13 @@ const EditProfile = () => {
         deliveryAddress: "",
       });
 
-      if (email) {
-        const usersRef = collection(db, "users");
-        const q = query(usersRef, where("email", "==", email));
-        const snapshot = await getDocs(q);
-        if (!snapshot.empty) {
-          const userData = snapshot.docs[0].data();
+      const uid = await AsyncStorage.getItem("userId");
+      if (uid) {
+        const snap = await getDoc(doc(db, "users", uid));
+        if (snap.exists()) {
+          const userData = snap.data();
           setFormData({
-            fullName: userData.fullName || name || "",
+            fullName: userData.fullName || userData.name || name || "",
             email: userData.email || email || "",
             phoneNumber: userData.phoneNumber || "",
             deliveryAddress: userData.deliveryAddress || "",
@@ -104,48 +107,39 @@ const EditProfile = () => {
 
   const handleSaveProfile = async () => {
     if (!formData.fullName || !formData.email) {
-      Alert.alert("Error", "Please fill in all required fields");
+      showError("Please fill in all required fields");
       return;
     }
 
     try {
       setLoading(true);
+      const uid =
+        auth.currentUser?.uid || (await AsyncStorage.getItem("userId"));
       const email = await AsyncStorage.getItem("userEmail");
 
-      const usersRef = collection(db, "users");
-      const q = query(usersRef, where("email", "==", email));
-      const snapshot = await getDocs(q);
+      if (!uid) {
+        showError("Please sign in again");
+        return;
+      }
 
-      const userData = {
+      await saveUserProfile(uid, {
+        email: formData.email || email,
         fullName: formData.fullName,
         phoneNumber: formData.phoneNumber,
         deliveryAddress: formData.deliveryAddress,
         profileImage: profileImage,
-        updatedAt: new Date().toISOString(),
-      };
-
-      if (!snapshot.empty) {
-        const userDoc = snapshot.docs[0];
-        await updateDoc(doc(db, "users", userDoc.id), userData);
-      } else {
-        await addDoc(collection(db, "users"), {
-          ...userData,
-          email: formData.email,
-          createdAt: new Date().toISOString(),
-        });
-      }
+      });
 
       await AsyncStorage.setItem("userName", formData.fullName);
       if (profileImage) {
         await AsyncStorage.setItem("userProfileImage", profileImage);
       }
 
-      Alert.alert("Success", "Profile updated successfully", [
-        { text: "OK", onPress: () => router.back() },
-      ]);
+      showSuccess("Profile updated successfully");
+      router.back();
     } catch (error) {
       console.error("Error saving profile:", error);
-      Alert.alert("Error", "Failed to save profile.");
+      showError("Failed to save profile.");
     } finally {
       setLoading(false);
     }
@@ -237,6 +231,27 @@ const EditProfile = () => {
             />
             <Text className="text-gray-500 text-xs mt-1">
               Email cannot be changed
+            </Text>
+          </View>
+
+          <View className="mb-4">
+            <Text className="text-gray-900 font-semibold mb-2 text-base">Password</Text>
+            <TouchableOpacity
+              onPress={async () => {
+                try {
+                  const data = await sendPasswordResetLink(formData.email);
+                  showSuccess(data.msg || "Password reset link sent to your email");
+                } catch (e) {
+                  showError(mapPasswordResetError(e));
+                }
+              }}
+              className="bg-gray-50 border border-gray-300 p-4 rounded-lg flex-row items-center justify-between"
+            >
+              <Text className="text-[#CF2526] font-semibold text-base">Reset Password</Text>
+              <Ionicons name="mail" size={20} color="#CF2526" />
+            </TouchableOpacity>
+            <Text className="text-gray-500 text-xs mt-1">
+              We'll send a secure link to your email to reset your password.
             </Text>
           </View>
 

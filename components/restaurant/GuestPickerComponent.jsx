@@ -5,7 +5,7 @@ const GuestPickerComponent = ({ selectedNumber, setSelectedNumber }) => {
   const decrement = () => {
     if (selectedNumber > 1) setSelectedNumber(selectedNumber - 1);
   };
-  const increment = () => {
+  const increment = () => { 
     if (selectedNumber < 12) setSelectedNumber(selectedNumber + 1);
   };
   return (
