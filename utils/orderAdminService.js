@@ -30,15 +30,23 @@ export const updateRiderLocation = async (orderId, location, extra = {}) => {
   });
 };
 
-export const acceptOrderAsRider = async (orderId, riderId, riderName, location) => {
+export const acceptOrderAsRider = async (orderId, riderId, riderName, location, extra = {}) => {
   const ref = doc(db, "orders", String(orderId));
   await updateDoc(ref, {
     status: "out_for_delivery",
     deliveryStatus: "out_for_delivery",
     riderId,
     riderName,
-    riderLocation: location || null,
+    riderLocation: location
+      ? {
+          latitude: location.latitude,
+          longitude: location.longitude,
+          heading: location.heading ?? 0,
+          updatedAt: Date.now(),
+        }
+      : null,
     acceptedAt: serverTimestamp(),
+    ...extra,
   });
 };
 

@@ -39,6 +39,13 @@ export const placeOrder = async (orderData) => {
 
   const payload = {
     ...orderData,
+    deliveryLocation:
+      orderData.deliveryLocation ||
+      (orderData.latitude != null && orderData.longitude != null
+        ? { latitude: orderData.latitude, longitude: orderData.longitude }
+        : null),
+    deliveryAddress:
+      orderData.deliveryAddress || orderData.address || null,
     userId,
     email,
     createdAt: orderData.createdAt || new Date().toISOString(),

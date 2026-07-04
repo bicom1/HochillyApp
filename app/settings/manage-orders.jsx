@@ -17,6 +17,7 @@ import { fetchAllOrders } from "../../utils/orderService";
 import { updateOrderStatus } from "../../utils/orderAdminService";
 import { useRoleGuard } from "../../hooks/useRoleGuard";
 import { getOrderItemImage } from "../../utils/cartHelpers";
+import ScreenHeader from "../../components/common/ScreenHeader";
 
 const BRAND = "#CF2526";
 const LOGO_SRC = require("../../assets/images/logo.png");
@@ -273,18 +274,15 @@ const ManageOrders = () => {
 
   return (
     <SafeAreaView style={styles.safe} edges={["top", "left", "right"]}>
-      <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
-          <Ionicons name="chevron-back" size={22} color="#111" />
-        </TouchableOpacity>
-        <View style={styles.headerText}>
-          <Text style={styles.headerTitle}>Manage orders</Text>
-          <Text style={styles.headerSub}>{orders.length} orders total</Text>
-        </View>
-        <TouchableOpacity onPress={onRefresh} style={styles.refreshBtn}>
-          <Ionicons name="refresh" size={20} color={BRAND} />
-        </TouchableOpacity>
-      </View>
+      <ScreenHeader
+        title="Manage orders"
+        subtitle={`${orders.length} orders total`}
+        rightElement={
+          <TouchableOpacity onPress={onRefresh} style={styles.refreshBtn}>
+            <Ionicons name="refresh" size={20} color={BRAND} />
+          </TouchableOpacity>
+        }
+      />
 
       <View style={styles.tabsWrap}>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabsContent}>

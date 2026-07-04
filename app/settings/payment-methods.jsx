@@ -231,6 +231,7 @@ import {
 import React, { useState } from "react";
 import { useRouter } from "expo-router";
 import Ionicons from "@expo/vector-icons/Ionicons";
+import ScreenHeader from "../../components/common/ScreenHeader";
 
 const { width } = Dimensions.get("window");
 
@@ -273,32 +274,8 @@ const PaymentMethods = () => {
       <StatusBar barStyle="dark-content" backgroundColor="#ffffff" />
       
       {/* Safe area for top */}
-      <SafeAreaView className="bg-white">
-        {/* Header */}
-        <View 
-          className="px-4 flex-row items-center justify-center relative border-b border-dashed border-gray-300 "
-          style={{
-            paddingTop: Platform.OS === 'android' ? 16 : 8,
-            paddingBottom: 16,
-            marginTop: Platform.OS === 'android' ? StatusBar.currentHeight || 0 : 0,
-          }}
-        >
-          <TouchableOpacity
-            onPress={() => router.back()}
-            className="absolute left-4"
-            style={{ 
-              zIndex: 10,
-              top: Platform.OS === 'android' ? 16 : 8,
-            }}
-          >
-            <Ionicons name="chevron-back" size={24} color="#666" className="bg-white shadow-md rounded-full"/>
-          </TouchableOpacity>
-
-          <Text className="text-gray-900 text-xl font-bold ">
-            Payment Methods
-          </Text>
-        </View>
-      </SafeAreaView>
+      <SafeAreaView className="flex-1 bg-white">
+        <ScreenHeader title="Payment Methods" />
 
       <ScrollView 
         showsVerticalScrollIndicator={false}
@@ -425,8 +402,9 @@ const PaymentMethods = () => {
           </TouchableOpacity>
         </View>
       </ScrollView>
+      </SafeAreaView>
     </View>
   );
 };
 
-export default PaymentMethods;
+export default PaymentMethods

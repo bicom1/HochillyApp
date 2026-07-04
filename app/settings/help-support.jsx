@@ -15,6 +15,7 @@ import { collection, addDoc } from "firebase/firestore";
 import { db } from "../../config/firebaseConfig";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import Ionicons from "@expo/vector-icons/Ionicons";
+import ScreenHeader from "../../components/common/ScreenHeader";
 
 const HelpSupport = () => {
   const router = useRouter();
@@ -97,7 +98,7 @@ const HelpSupport = () => {
     {
       question: "How do I track my order?",
       answer:
-        "Go to the Delivery tab to see real-time order status and tracking information.",
+        "Go to Profile → My Orders to see order status and live tracking.",
     },
   ];
 
@@ -128,17 +129,7 @@ const HelpSupport = () => {
 
   return (
     <SafeAreaView className="flex-1 bg-[#FFFFFF]">
-      {/* HEADER */}
-      <View className="px-4 pt-4 pb-2 flex-row items-center relative border-b border-dashed border-gray-300">
-        <TouchableOpacity onPress={() => router.back()} className="mr-3 bg-white p-2 rounded-full shadow-md">
-          <Ionicons name="chevron-back" size={24} color="#000000" />
-        </TouchableOpacity>
-       <View className="flex-1 items-center justify-center">
-           <Text className="text-gray-900 text-2xl font-bold text-center">
-             Help & Support
-           </Text>
-         </View>
-      </View>
+      <ScreenHeader title="Help & Support" />
 
       <ScrollView className="flex-1">
         {/* Contact Methods */}

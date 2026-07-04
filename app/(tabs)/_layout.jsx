@@ -134,7 +134,7 @@ const TabLayout = () => {
         <Tabs.Screen
           name="delivery"
           options={{
-            title: "Home",
+            title: "Take Away",
             tabBarIcon: ({ color, size, focused }) => (
               <ElevatedIcon
                 icon={Ionicons}

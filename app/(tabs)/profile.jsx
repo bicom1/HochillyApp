@@ -104,7 +104,7 @@ export default function Profile() {
   };
 
   const handleDelivery = () => {
-    router.push("/(tabs)/delivery");
+    router.push("/settings/Myorders");
   };
 
   const handleRiderPanel = () => {
@@ -199,7 +199,7 @@ export default function Profile() {
                       My Orders
                     </Text>
                     <Text className="text-white/60 text-xs mt-0.5">
-                      Date, items, quantity & tracking
+                      History, tracking & order again
                     </Text>
                   </View>
                 </View>

@@ -181,7 +181,7 @@ export default function WhatsNewBanner({ showTitle = true, compact = false }) {
             className="mt-3 self-start rounded-full px-4 py-2"
             style={{ backgroundColor: "#D42129" }}
             activeOpacity={0.8}
-            onPress={() => router.push("/delivery")}
+            onPress={() => router.push("/(tabs)/home")}
           >
             <Text
               className="text-white text-sm font-bold uppercase"

@@ -18,6 +18,7 @@ import bghome from '../assets/images/bghome.png';
 import home1 from '../assets/images/home1.png';
 import menus from '../assets/images/menus.png';
 import topicon from '../assets/images/top-icon.png';
+import { menuAssetMap, lookupMenuAsset } from './menuAssetMap';
 
 // Create image map - Key is the filename (without path), Value is the imported image
 export const imageMap = {
@@ -35,6 +36,7 @@ export const imageMap = {
   'home1.png': home1,
   'menus.png': menus,
   'top-icon.png': topicon,
+  ...menuAssetMap,
 };
 
 /**
@@ -67,6 +69,9 @@ export const getImage = (imageName) => {
   if (imageMap[imageName]) {
     return imageMap[imageName];
   }
+
+  const fromAssets = lookupMenuAsset(imageName);
+  if (fromAssets) return fromAssets;
   
   // Return null if not found
   console.warn(`Image not found: ${imageName}`);

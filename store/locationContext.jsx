@@ -6,7 +6,7 @@ import {
 } from "../utils/locationService";
 import DeliveryLocationModal from "../components/common/DeliveryLocationModal";
 
-/** Fixed store address — Home / Pickup (not editable) */
+/** Fixed store address — Take Away / Pickup (not editable) */
 export const PICKUP_ADDRESS = "Main Service Rd E, F-10 Markaz, Islamabad";
 export const PICKUP_COORDS = { latitude: 33.7061, longitude: 73.0551 };
 
@@ -191,7 +191,7 @@ export const LocationProvider = ({ children }) => {
   const getDisplayInfo = () => {
     if (orderType === "pickup") {
       return {
-        title: "Home",
+        title: "Take Away",
         subtitle: PICKUP_ADDRESS,
         hasPin: true,
         latitude: PICKUP_COORDS.latitude,
@@ -221,7 +221,7 @@ export const LocationProvider = ({ children }) => {
     if (orderType === "pickup") {
       return {
         type: "pickup",
-        label: "Home",
+        label: "Take Away",
         address: PICKUP_ADDRESS,
         latitude: PICKUP_COORDS.latitude,
         longitude: PICKUP_COORDS.longitude,

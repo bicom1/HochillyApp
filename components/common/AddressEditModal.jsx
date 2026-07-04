@@ -21,7 +21,7 @@ export default function AddressEditModal({ visible, onClose, locationType }) {
 
   const isPickup = locationType === "pickup";
   const type = locationType || "home";
-  const label = isPickup ? "Home" : type === "home" ? "Home" : "Office";
+  const label = isPickup ? "Take Away" : type === "home" ? "Home" : "Office";
 
   useEffect(() => {
     if (!visible) return;

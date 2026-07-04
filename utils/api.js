@@ -1,56 +1,31 @@
 import axios from "axios";
+import Constants from "expo-constants";
 
-// Your PC IP from ipconfig
-const BASE_URL = "http://192.168.1.15:5000/api";
+const backendUrl =
+  Constants.expoConfig?.extra?.backendUrl ||
+  process.env.EXPO_PUBLIC_BACKEND_URL ||
+  "http://localhost:5000";
 
-// Set timeout
-axios.defaults.timeout = 15000; // 15 seconds
+const BASE_URL = `${String(backendUrl).replace(/\/$/, "")}/api`;
 
-// 🔹 Send reset link
+axios.defaults.timeout = 20000;
+
+export { BASE_URL };
+
+/** @deprecated Use forgotPasswordApi.js instead */
 export const forgotPassword = async (email) => {
-  try {
-    console.log("🔹 Sending reset link to:", email);
-    console.log("🔹 Using API:", `${BASE_URL}/auth/forgot-password`);
-    
-    const res = await axios.post(
-      `${BASE_URL}/auth/forgot-password`, 
-      { email: email.trim().toLowerCase() },
-      {
-        headers: { 'Content-Type': 'application/json' },
-      }
-    );
-    
-    console.log("✅ Response:", res.data);
-    return res.data;
-    
-  } catch (err) {
-    console.error("❌ Error:", err.message);
-    if (err.response) throw err.response.data;
-    else if (err.request) throw { msg: "Cannot connect to server. Make sure backend is running" };
-    else throw { msg: err.message || "An error occurred" };
-  }
+  const res = await axios.post(`${BASE_URL}/auth/forgot-password/send-otp`, {
+    email: email.trim().toLowerCase(),
+  });
+  return res.data;
 };
 
-// 🔹 Reset password with token
+/** @deprecated Use forgotPasswordApi.js instead */
 export const resetPassword = async (token, newPassword) => {
-  try {
-    console.log("🔹 Resetting password for token:", token);
-
-    const res = await axios.post(
-      `${BASE_URL}/auth/reset-password`,
-      { token, newPassword },
-      {
-        headers: { 'Content-Type': 'application/json' },
-      }
-    );
-
-    console.log("✅ Response:", res.data);
-    return res.data;
-
-  } catch (err) {
-    console.error("❌ Error:", err.message);
-    if (err.response) throw err.response.data;
-    else if (err.request) throw { msg: "Cannot connect to server. Make sure backend is running" };
-    else throw { msg: err.message || "An error occurred" };
-  }
+  const res = await axios.post(
+    `${BASE_URL}/auth/forgot-password/reset-password`,
+    { newPassword },
+    { headers: { Authorization: `Bearer ${token}` } }
+  );
+  return res.data;
 };

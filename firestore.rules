@@ -49,10 +49,13 @@ service cloud.firestore {
 
     function riderAcceptUpdate() {
       return isDriver()
-        && resource.data.status == 'ready'
+        && resource.data.status in ['ready', 'confirmed', 'preparing']
         && request.resource.data.status == 'out_for_delivery'
         && request.resource.data.riderId == request.auth.uid
-        && onlyKeys(['status', 'deliveryStatus', 'riderId', 'riderName', 'riderLocation', 'acceptedAt']);
+        && onlyKeys([
+          'status', 'deliveryStatus', 'riderId', 'riderName', 'riderLocation',
+          'acceptedAt', 'riderPhone', 'riderVehicle', 'riderPhoto'
+        ]);
     }
 
     function riderDeliverUpdate() {

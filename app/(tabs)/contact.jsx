@@ -9,9 +9,11 @@ import {
   StatusBar,
   Platform,
 } from "react-native";
-import { Feather, MaterialIcons, Ionicons } from "@expo/vector-icons";
+import { Feather, MaterialIcons } from "@expo/vector-icons";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { useRouter } from "expo-router";
 import WhatsNewBanner from "../../components/home/WhatsNewBanner";
+import ScreenHeader from "../../components/common/ScreenHeader";
 import { PICKUP_ADDRESS } from "../../store/locationContext";
 import { Fonts } from "../../constants/Typography";
 
@@ -42,7 +44,17 @@ const CONTACT_ITEMS = [
   },
 ];
 
-export default function Contact({ navigation }) {
+export default function Contact() {
+  const router = useRouter();
+
+  const handleBack = () => {
+    if (router.canGoBack()) {
+      router.back();
+    } else {
+      router.push("/(tabs)/delivery");
+    }
+  };
+
   const handleAction = (action) => {
     if (action === "phone") Linking.openURL("tel:+923318555546");
     else if (action === "email") Linking.openURL("mailto:info@houseofchill.pk");
@@ -59,31 +71,12 @@ export default function Contact({ navigation }) {
     <SafeAreaView style={styles.container} edges={["top"]}>
       <StatusBar barStyle="dark-content" backgroundColor="#f7f7f7" />
 
+      <ScreenHeader title="Contact" onBack={handleBack} />
+
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.scrollContent}
       >
-        {/* Header Row */}
-        <View style={styles.headerRow}>
-          <TouchableOpacity
-            onPress={() => navigation?.goBack()}
-            style={styles.backButton}
-            activeOpacity={0.7}
-          >
-            <Ionicons name="chevron-back" size={22} color="#111" />
-          </TouchableOpacity>
-
-          <Text style={styles.title}>Contact</Text>
-
-          {/* Spacer to balance the back button */}
-          <View style={styles.backButtonPlaceholder} />
-        </View>
-
-        {/* Dashed divider under heading */}
-        <View style={styles.dashedBorderWrap}>
-          <View style={styles.dashedBorder} />
-        </View>
-
         <View style={styles.bannerWrap}>
           <WhatsNewBanner showTitle={false} compact />
         </View>
@@ -128,49 +121,9 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     paddingHorizontal: 16,
+    paddingTop: 16,
     paddingBottom: 32,
     flexGrow: 1,
-  },
-
-  /* ── Header ── */
-  headerRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginTop: 8,
-    marginBottom: 10,
-  },
-  backButton: {
-    width: 38,
-    height: 38,
-    borderRadius: 12,
-    backgroundColor: "#EFEFEF",
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  backButtonPlaceholder: {
-    width: 38,
-  },
-  title: {
-    fontSize: 20,
-    fontWeight: "700",
-    fontStyle: "italic",
-    letterSpacing: 0.5,
-    color: "#000",
-    textAlign: "center",
-    fontFamily: Fonts.Poppins.Medium,
-  },
-
-  /* ── Dashed divider ── */
-  dashedBorderWrap: {
-    marginBottom: 16,
-    overflow: "hidden",
-  },
-  dashedBorder: {
-    borderBottomWidth: 1.5,
-    borderColor: "#3D3D3D",
-    borderStyle: "dashed",
-    marginHorizontal: 4,
   },
 
   /* ── Banner ── */

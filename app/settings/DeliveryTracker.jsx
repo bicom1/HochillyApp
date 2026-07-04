@@ -27,6 +27,14 @@ import MapView, { Marker, Polyline, PROVIDER_GOOGLE } from "react-native-maps";
 import * as Location from "expo-location";
 import { doc, onSnapshot, updateDoc } from "firebase/firestore";
 import { db } from "../../config/firebaseConfig";
+import { getDrivingRoute, estimateMinutesFromDistanceKm, haversineKm } from "../../utils/routingService";
+import { getOrderDeliveryLocation } from "../../utils/orderHelpers";
+import ScreenHeader from "../../components/common/ScreenHeader";
+import { initNotifications, notifyLocal } from "../../utils/notifications";
+import {
+  getOrderStatusNotification,
+  getRiderNearbyNotification,
+} from "../../utils/orderNotifications";
 
 const GOOGLE_MAPS_API_KEY = "AIzaSyDkMhHIeqzP1r6OxHmNsTW8qq8faJJ4fRI";
 
@@ -93,7 +101,7 @@ const STEPS = [
   {
     key: "delivered",
     label: "Delivered!",
-    desc: "Enjoy your meal ðŸŽ‰",
+    desc: "Enjoy your meal!",
     icon: "home",
     lib: "ion",
   },
@@ -176,12 +184,8 @@ const decodePolyline = (enc) => {
 const fetchRoute = async (origin, dest) => {
   if (!origin || !dest) return null;
   try {
-    const r = await fetch(
-      `https://maps.googleapis.com/maps/api/directions/json?origin=${origin.latitude},${origin.longitude}&destination=${dest.latitude},${dest.longitude}&mode=driving&key=${GOOGLE_MAPS_API_KEY}`
-    );
-    const d = await r.json();
-    if (d.routes?.length > 0)
-      return decodePolyline(d.routes[0].overview_polyline.points);
+    const route = await getDrivingRoute(origin, dest);
+    if (route?.coords?.length) return route;
   } catch (e) {
     console.warn("[Route]", e.message);
   }
@@ -272,6 +276,8 @@ const DeliveryTracker = () => {
   const [customerLocation, setCustomerLocation] = useState(initialOrder?.deliveryLocation ?? null);
   const [restaurantLocation, setRestaurantLocation] = useState(initialOrder?.restaurantLocation ?? HOUSE_OF_CHILLI);
   const [routeCoords, setRouteCoords] = useState([]);
+  const [liveEtaMinutes, setLiveEtaMinutes] = useState(null);
+  const [liveDistanceKm, setLiveDistanceKm] = useState(null);
   const [mapExpanded, setMapExpanded] = useState(false);
   const [riderHeading, setRiderHeading] = useState(initialOrder?.riderLocation?.heading ?? 0);
   const [mapReady, setMapReady] = useState(false);
@@ -281,6 +287,7 @@ const DeliveryTracker = () => {
 
   const [toast, setToast] = useState({ visible: false, message: "", type: "info" });
   const prevStatusRef = useRef(statusIndex);
+  const nearNotifiedRef = useRef(false);
 
   const mapRef = useRef(null);
   const prevRiderRef = useRef(null);
@@ -307,6 +314,11 @@ const DeliveryTracker = () => {
     transform: [{ translateY: anim.interpolate({ inputRange: [0, 1], outputRange: [24, 0] }) }],
   });
 
+  // Notification permission (local alerts while tracking)
+  useEffect(() => {
+    initNotifications();
+  }, []);
+
   // Pulse
   useEffect(() => {
     if (isCancelled) return;
@@ -328,14 +340,6 @@ const DeliveryTracker = () => {
   const showToast = useCallback((message, type = "info") => {
     setToast({ visible: true, message, type });
   }, []);
-
-  const STATUS_TOASTS = {
-    confirmed: { msg: "ðŸŽ‰ Order confirmed by restaurant!", type: "success" },
-    preparing: { msg: "ðŸ‘¨â€ðŸ³ Chef has started cooking your food", type: "info" },
-    ready: { msg: "ðŸ›ï¸ Your order is packed and ready!", type: "info" },
-    out_for_delivery: { msg: "ðŸ›µ Rider is on the way to you!", type: "success" },
-    delivered: { msg: "âœ… Order delivered! Enjoy your meal!", type: "success" },
-  };
 
   // GPS
   useEffect(() => {
@@ -381,9 +385,16 @@ const DeliveryTracker = () => {
         if (norm === "cancelled") { setIsCancelled(true); return; }
         setIsCancelled(false);
         const idx = STATUS_INDEX_MAP[norm] ?? 0;
-        if (idx !== prevStatusRef.current && STATUS_TOASTS[norm]) {
-          const { msg, type } = STATUS_TOASTS[norm];
-          showToast(msg, type);
+        if (idx !== prevStatusRef.current) {
+          const msg = getOrderStatusNotification(data, norm);
+          if (msg) {
+            showToast(`${msg.title}. ${msg.body}`, msg.toastType || "info");
+            notifyLocal(msg.title, msg.body, {
+              orderId: resolvedOrderId,
+              status: norm,
+              type: "order_status",
+            });
+          }
         }
         prevStatusRef.current = idx;
         setStatusIndex(idx);
@@ -394,19 +405,48 @@ const DeliveryTracker = () => {
           updateDoc(doc(db, "orders", String(resolvedOrderId)), { restaurantLocation: HOUSE_OF_CHILLI }).catch(() => { });
         }
         if (data.deliveryLocation && gpsStatus !== "granted") setCustomerLocation(data.deliveryLocation);
+        const orderDest = getOrderDeliveryLocation(data);
+        if (orderDest) setCustomerLocation(orderDest);
         if (data.deliveryAddress && !deliveryAddress) setDeliveryAddress(data.deliveryAddress);
-        if (data.riderLocation) {
+        if (data.riderLocation?.latitude != null) {
           const rl = data.riderLocation;
           setRiderHeading(rl.heading ?? 0);
-          if (mapRef.current && mapReady) {
-            mapRef.current.animateCamera({ center: { latitude: rl.latitude, longitude: rl.longitude }, zoom: 16 }, { duration: 700 });
-          }
-          const prev = prevRiderRef.current;
-          const moved = !prev || Math.abs(prev.latitude - rl.latitude) > 0.0003 || Math.abs(prev.longitude - rl.longitude) > 0.0003;
-          const dest = customerLocation || data.deliveryLocation;
-          if (moved && dest) fetchRoute(rl, dest).then((c) => { if (c) setRouteCoords(c); });
-          prevRiderRef.current = rl;
           setRiderLocation(rl);
+          const dest = orderDest || customerLocation;
+          const prev = prevRiderRef.current;
+          const moved =
+            !prev ||
+            Math.abs(prev.latitude - rl.latitude) > 0.00005 ||
+            Math.abs(prev.longitude - rl.longitude) > 0.00005;
+          if (moved && dest) {
+            fetchRoute(rl, dest).then((route) => {
+              if (route?.coords) {
+                setRouteCoords(route.coords);
+                setLiveEtaMinutes(route.durationMinutes);
+                setLiveDistanceKm(route.distanceKm);
+              }
+            });
+            if (mapRef.current && mapReady) {
+              mapRef.current.fitToCoordinates([rl, dest, restaurantLocation].filter(Boolean), {
+                edgePadding: { top: 80, right: 80, bottom: 120, left: 80 },
+                animated: true,
+              });
+            }
+          }
+          prevRiderRef.current = rl;
+
+          if (dest && norm === "out_for_delivery" && !nearNotifiedRef.current) {
+            const km = haversineKm(rl, dest);
+            if (km != null && km <= 0.5) {
+              nearNotifiedRef.current = true;
+              const near = getRiderNearbyNotification(data);
+              showToast(`${near.title}. ${near.body}`, near.toastType || "success");
+              notifyLocal(near.title, near.body, {
+                orderId: resolvedOrderId,
+                type: "rider_near",
+              });
+            }
+          }
         }
       },
       (err) => {
@@ -434,16 +474,51 @@ const DeliveryTracker = () => {
     }
   }, [mapReady, riderLocation, customerLocation, restaurantLocation, fitMapToMarkers]);
 
-  // ETA
+  useEffect(() => {
+    const dest = customerLocation;
+    const origin = riderLocation || restaurantLocation;
+    if (!dest || !origin) return;
+    fetchRoute(origin, dest).then((route) => {
+      if (route?.coords) {
+        setRouteCoords(route.coords);
+        setLiveEtaMinutes(route.durationMinutes);
+        setLiveDistanceKm(route.distanceKm);
+      }
+    });
+  }, [customerLocation?.latitude, customerLocation?.longitude, statusIndex]);
+
   const getETA = () => {
+    if (liveEtaMinutes != null && (statusIndex === 4 || riderLocation)) {
+      const arrival = new Date(Date.now() + liveEtaMinutes * 60000);
+      return arrival.toLocaleTimeString([], {
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: true,
+      });
+    }
     const d = parseFirestoreDate(orderData?.createdAt);
     if (!d) return "--:--";
-    return new Date(d.getTime() + 35 * 60000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: true });
+    const prepMins = statusIndex >= 4 ? 15 : 35;
+    return new Date(d.getTime() + prepMins * 60000).toLocaleTimeString([], {
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: true,
+    });
   };
+
   const getRemainingMins = () => {
+    if (liveEtaMinutes != null && (statusIndex === 4 || riderLocation)) {
+      return liveEtaMinutes;
+    }
+    if (riderLocation && customerLocation) {
+      const km = haversineKm(riderLocation, customerLocation);
+      const est = estimateMinutesFromDistanceKm(km);
+      if (est) return est;
+    }
     const d = parseFirestoreDate(orderData?.createdAt);
     if (!d) return null;
-    const diff = Math.round((d.getTime() + 35 * 60000 - Date.now()) / 60000);
+    const prepMins = statusIndex >= 4 ? 15 : 35;
+    const diff = Math.round((d.getTime() + prepMins * 60000 - Date.now()) / 60000);
     return diff > 0 ? diff : 0;
   };
 
@@ -515,15 +590,15 @@ const DeliveryTracker = () => {
         onHide={() => setToast((t) => ({ ...t, visible: false }))}
       />
 
-      {/* HEADER */}
-      <View style={st.header}>
-        <TouchableOpacity onPress={() => router.back()} style={st.headerBack}>
-          <Ionicons name="chevron-back" size={22} color={C.text} />
-        </TouchableOpacity>
-        <View style={st.headerCenter}>
-          <Image source={require("../../assets/images/logo.png")} style={st.headerLogo} resizeMode="contain" />
-        </View>
-        <View style={st.headerRight}>
+      <ScreenHeader
+        centerElement={
+          <Image
+            source={require("../../assets/images/logo.png")}
+            style={st.headerLogo}
+            resizeMode="contain"
+          />
+        }
+        rightElement={
           <View style={[st.livePill,
           isLive ? { backgroundColor: C.brandLight, borderColor: C.brandMid }
             : loading ? { backgroundColor: "#fffbeb", borderColor: "#fde68a" }
@@ -534,11 +609,11 @@ const DeliveryTracker = () => {
               : <View style={[st.liveDot, { backgroundColor: isLive ? C.brand : "#9ca3af" }]} />
             }
             <Text style={[st.liveTxt, { color: isLive ? C.brand : loading ? "#a16207" : C.textLight }]}>
-              {loading ? "..." : isLive ? "LIVE" : "â€”"}
+              {loading ? "..." : isLive ? "LIVE" : "—"}
             </Text>
           </View>
-        </View>
-      </View>
+        }
+      />
 
       {/* SCROLL */}
       <ScrollView style={{ flex: 1 }} contentContainerStyle={st.scrollContent} showsVerticalScrollIndicator={false}>
@@ -621,11 +696,13 @@ const DeliveryTracker = () => {
               )}
               {riderLocation && (
                 <Marker
+                  key={`rider-${riderLocation.latitude}-${riderLocation.longitude}`}
                   coordinate={{ latitude: riderLocation.latitude, longitude: riderLocation.longitude }}
                   anchor={{ x: 0.5, y: 0.5 }}
                   flat
                   rotation={riderHeading}
-                  tracksViewChanges={isOnTheWay}
+                  tracksViewChanges={false}
+                  title={orderData?.riderName || "Your rider"}
                 >
                   <Animated.View style={[st.markerRider, { transform: [{ scale: riderPulse }] }]}>
                     <MaterialCommunityIcons name="bike" size={22} color={C.brand} />
@@ -661,14 +738,26 @@ const DeliveryTracker = () => {
             {!isDelivered && (
               <View style={st.mapEtaChip}>
                 <Ionicons name="time-outline" size={11} color={C.brand} />
-                <Text style={st.mapEtaChipTxt}> ETA {getETA()}</Text>
+                <Text style={st.mapEtaChipTxt}>
+                  {remainingMins != null ? `~${remainingMins} min · ` : ""}
+                  ETA {getETA()}
+                  {liveDistanceKm ? ` · ${liveDistanceKm} km` : ""}
+                </Text>
               </View>
             )}
           </View>
           {hasAnyLocation && !riderLocation && isOnTheWay && (
             <View style={st.riderUpdatingChip}>
               <ActivityIndicator size={10} color={C.white} style={{ marginRight: 5 }} />
-              <Text style={st.riderUpdatingTxt}>Rider locatingâ€¦</Text>
+              <Text style={st.riderUpdatingTxt}>Waiting for rider GPS…</Text>
+            </View>
+          )}
+          {riderLocation && isOnTheWay && (
+            <View style={[st.riderUpdatingChip, { backgroundColor: C.green }]}>
+              <View style={[st.liveDot, { backgroundColor: C.white, marginRight: 6 }]} />
+              <Text style={st.riderUpdatingTxt}>
+                {orderData?.riderName || "Rider"} is on the way — live on map
+              </Text>
             </View>
           )}
         </Animated.View>

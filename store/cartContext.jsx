@@ -144,6 +144,7 @@ import { onAuthStateChanged } from 'firebase/auth';
 import { auth } from '../config/firebaseConfig';
 import { showToast } from '../utils/toastBridge';
 import { normalizeCartItem } from '../utils/cartHelpers';
+import { RESTAURANT_ID } from '../constants/restaurant';
 import {
   syncCartToDatabase,
   loadCartFromDatabase,
@@ -154,6 +155,7 @@ import {
   saveLastPlacedOrder,
   clearLastPlacedOrder,
 } from '../utils/lastOrderStorage';
+import { orderItemsFromOrder } from '../utils/reorderHelpers';
 
 const CartContext = createContext();
 
@@ -261,10 +263,8 @@ export const CartProvider = ({ children }) => {
   const addToCart = (item, newRestaurantId = null) => {
     try {
       setCart((prevCart) => {
-        // Get the restaurant ID from the item or parameter
-        const itemRestaurantId = newRestaurantId || item.restaurantId;
-        
-        // If cart is empty, start fresh
+        const itemRestaurantId = RESTAURANT_ID;
+
         if (prevCart.length === 0) {
           setRestaurantId(itemRestaurantId);
           return [normalizeCartItem({
@@ -274,24 +274,10 @@ export const CartProvider = ({ children }) => {
           })];
         }
 
-        // Check if trying to add from different restaurant
-        const currentRestaurantId = prevCart[0]?.restaurantId;
-        if (currentRestaurantId && itemRestaurantId && currentRestaurantId !== itemRestaurantId) {
-          // Clear cart and add new item from different restaurant
-          setRestaurantId(itemRestaurantId);
-          return [normalizeCartItem({
-            ...item,
-            restaurantId: itemRestaurantId,
-            quantity: item.quantity || 1,
-          })];
-        }
-
-        // Set restaurant ID if not set
-        if (!restaurantId && itemRestaurantId) {
+        if (!restaurantId) {
           setRestaurantId(itemRestaurantId);
         }
 
-        // Check if item already exists in cart (including side items with same ID)
         const itemType = item.type || "menu";
         const existingItemIndex = prevCart.findIndex(
           (cartItem) =>
@@ -444,6 +430,48 @@ export const CartProvider = ({ children }) => {
     await clearLastPlacedOrder();
   };
 
+  /** Load items from a past order into the cart (replace or merge) */
+  const reorderFromOrder = async (order, { mode = 'replace' } = {}) => {
+    const cartItems = orderItemsFromOrder(order);
+    if (!cartItems.length) {
+      showToast('No items to reorder', 'error');
+      return false;
+    }
+
+    skipNextSave.current = true;
+    setRestaurantId(RESTAURANT_ID);
+
+    if (mode === 'merge') {
+      setCart((prevCart) => {
+        const next = [...prevCart];
+        cartItems.forEach((item) => {
+          const itemType = item.type || 'menu';
+          const idx = next.findIndex(
+            (c) => c.id === item.id && (c.type || 'menu') === itemType
+          );
+          if (idx >= 0) {
+            next[idx] = {
+              ...next[idx],
+              quantity: next[idx].quantity + item.quantity,
+            };
+          } else {
+            next.push(item);
+          }
+        });
+        return next;
+      });
+    } else {
+      setCart(cartItems);
+    }
+
+    const count = cartItems.reduce((n, i) => n + (i.quantity || 1), 0);
+    showToast(
+      `Reorder ready — ${count} item${count === 1 ? '' : 's'} in cart`,
+      'success'
+    );
+    return true;
+  };
+
   const getCartTotal = () => {
     try {
       return cart.reduce((total, item) => {
@@ -492,6 +520,7 @@ export const CartProvider = ({ children }) => {
     lastPlacedOrder,
     setPlacedOrderSnapshot,
     dismissPlacedOrder,
+    reorderFromOrder,
     getCartTotal,
     getCartItemCount,
     isItemInCart,

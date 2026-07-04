@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import {
   View,
   Text,
@@ -16,9 +16,9 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import {
   DELIVERY_REGIONS,
   getRegionById,
-  getFlatAreasForRegion,
 } from "../../constants/deliveryRegions";
-import { reverseGeocode } from "../../utils/nominatimService";
+import { reverseGeocode, searchAddresses } from "../../utils/nominatimService";
+import { getDynamicAreasForRegion, searchAreasInRegion } from "../../utils/regionAreas";
 import { useLocation } from "../../store/locationContext";
 import { useToast } from "../../store/toastContext";
 
@@ -28,6 +28,8 @@ function SearchableSelectDropdown({
   options,
   onSelect,
   placeholder = "Select...",
+  loading = false,
+  onSearchChange,
 }) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
@@ -49,6 +51,7 @@ function SearchableSelectDropdown({
       <View className="flex-row justify-between items-center mb-2">
         <Text className="text-gray-800 font-semibold">{label}</Text>
         <Text className="text-gray-400 text-xs">{options.length} options</Text>
+        {loading && <ActivityIndicator size="small" color="#CF2526" style={{ marginLeft: 8 }} />}
       </View>
 
       <TouchableOpacity
@@ -74,7 +77,10 @@ function SearchableSelectDropdown({
               placeholder="Search sector or sub-sector..."
               placeholderTextColor="#9CA3AF"
               value={search}
-              onChangeText={setSearch}
+              onChangeText={(t) => {
+                setSearch(t);
+                onSearchChange?.(t);
+              }}
               autoCorrect={false}
               autoCapitalize="none"
             />
@@ -148,9 +154,64 @@ export default function DeliveryLocationModal({ visible, onClose }) {
     longitude: region.center.longitude,
   });
   const [hasPin, setHasPin] = useState(false);
+  const [areaOptions, setAreaOptions] = useState([]);
+  const [loadingAreas, setLoadingAreas] = useState(false);
+  const searchTimer = useRef(null);
 
   const activeRegion = getRegionById(regionId);
-  const areaOptions = getFlatAreasForRegion(regionId);
+
+  useEffect(() => {
+    if (!visible) return;
+    let cancelled = false;
+    setLoadingAreas(true);
+    getDynamicAreasForRegion(regionId)
+      .then((areas) => {
+        if (!cancelled) setAreaOptions(areas);
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingAreas(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [visible, regionId]);
+
+  const handleAreaSearch = (query) => {
+    if (searchTimer.current) clearTimeout(searchTimer.current);
+    if (!query || query.trim().length < 2) {
+      getDynamicAreasForRegion(regionId).then(setAreaOptions);
+      return;
+    }
+    searchTimer.current = setTimeout(async () => {
+      setLoadingAreas(true);
+      try {
+        const areas = await searchAreasInRegion(regionId, query);
+        setAreaOptions(areas);
+      } finally {
+        setLoadingAreas(false);
+      }
+    }, 400);
+  };
+
+  const handleAreaSelect = async (selectedArea) => {
+    setArea(selectedArea);
+    try {
+      const results = await searchAddresses(
+        `${selectedArea}, ${activeRegion.city}`,
+        activeRegion.bbox,
+        1
+      );
+      if (results[0]) {
+        setPin({
+          latitude: results[0].latitude,
+          longitude: results[0].longitude,
+        });
+        setHasPin(true);
+      }
+    } catch {
+      /* keep current pin */
+    }
+  };
 
   useEffect(() => {
     if (!visible) return;
@@ -314,7 +375,9 @@ export default function DeliveryLocationModal({ visible, onClose }) {
                 label="Sector / sub-sector"
                 value={area}
                 options={areaOptions}
-                onSelect={setArea}
+                onSelect={handleAreaSelect}
+                onSearchChange={handleAreaSearch}
+                loading={loadingAreas}
                 placeholder={`Search e.g. F-10 — Markaz`}
               />
 

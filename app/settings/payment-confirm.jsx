@@ -4,6 +4,7 @@ import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { getOrderItemImage } from "../../utils/cartHelpers";
+import ScreenHeader from "../../components/common/ScreenHeader";
 
 const PaymentConfirm = () => {
   const router = useRouter();
@@ -37,17 +38,7 @@ const PaymentConfirm = () => {
 
   return (
     <SafeAreaView className="flex-1 bg-[#F8F8F8]">
-      <View className="px-5 pt-4 pb-3 border-b border-dashed border-gray-300 bg-white">
-        <View className="items-center justify-center">
-          <TouchableOpacity
-            onPress={() => router.back()}
-            className="absolute left-0 bg-gray-100 p-2 rounded-full"
-          >
-            <Ionicons name="chevron-back" size={20} color="#000" />
-          </TouchableOpacity>
-          <Text className="text-xl font-bold">Order confirmed</Text>
-        </View>
-      </View>
+      <ScreenHeader title="Order confirmed" />
 
       <ScrollView className="flex-1" showsVerticalScrollIndicator={false}>
         <View className="mx-5 mt-8 bg-white rounded-3xl px-6 pb-8 pt-14">

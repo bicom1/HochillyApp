@@ -5,7 +5,6 @@ import {
   FlatList,
   Image,
   TouchableOpacity,
-  Alert,
 } from "react-native";
 import React, { useState, useEffect } from "react";
 import { collection, getDocs, query, where } from "firebase/firestore";
@@ -14,15 +13,16 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { useCart } from "../../store/cartContext";
 import { useRouter } from "expo-router";
 import AddedToCartModal from "./AddedToCartModal";
+import { buildCartItemPayload } from "../../utils/cartHelpers";
 
-const MenuComponent = ({ restaurantId, restaurantName }) => {
+const MenuComponent = ({ restaurantId = RESTAURANT_ID, restaurantName }) => {
   const router = useRouter();
   const [menuItems, setMenuItems] = useState([]);
   const [categories, setCategories] = useState([]);
   const [selectedCategory, setSelectedCategory] = useState(null);
   const [loading, setLoading] = useState(true);
   const [addedSheet, setAddedSheet] = useState({ visible: false, name: "", qty: 1, total: 0 });
-  const { addToCart, restaurantId: cartRestaurantId } = useCart();
+  const { addToCart } = useCart();
 
   useEffect(() => {
     fetchMenuItems();
@@ -191,45 +191,15 @@ const MenuComponent = ({ restaurantId, restaurantName }) => {
     }
   };
 
-  const buildCartItem = (item) => ({
-    ...item,
-    menuItemId: item.id,
-    type: "menu",
-    imageAssetName:
-      typeof item.imageAsset === "string" ? item.imageAsset : undefined,
-    imageUrl:
-      typeof item.image === "string" && item.image.startsWith("http")
-        ? item.image
-        : item.imageUrl || null,
-  });
+  const buildCartItem = (item) =>
+    buildCartItemPayload(item, {
+      menuItemId: item.id,
+      type: "menu",
+    });
 
   const handleAddToCart = (item) => {
     const cartItem = buildCartItem(item);
-    if (cartRestaurantId && cartRestaurantId !== restaurantId) {
-      Alert.alert(
-        "Cart contains items from another restaurant",
-        "Do you want to clear your cart and add items from this restaurant?",
-        [
-          { text: "Cancel", style: "cancel" },
-          {
-            text: "Clear & Add",
-            onPress: () => addWithClear(cartItem, item),
-          },
-        ]
-      );
-    } else {
-      addToCart(cartItem, restaurantId);
-      setAddedSheet({
-        visible: true,
-        name: item.name,
-        qty: 1,
-        total: item.price,
-      });
-    }
-  };
-
-  const addWithClear = (cartItem, item) => {
-    addToCart(cartItem, restaurantId);
+    addToCart(cartItem);
     setAddedSheet({
       visible: true,
       name: item.name,

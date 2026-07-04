@@ -5,10 +5,13 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import { doc, getDoc, collection, addDoc, serverTimestamp, query, where, getDocs } from "firebase/firestore";
 import { db } from "../../config/firebaseConfig";
+import ScreenHeader from "../../components/common/ScreenHeader";
+import { useCart } from "../../store/cartContext";
 
 export default function Receipt() {
   const router = useRouter();
   const { orderId } = useLocalSearchParams();
+  const { reorderFromOrder, getCartItemCount } = useCart();
   const [order, setOrder] = useState(null);
   const [loading, setLoading] = useState(true);
   
@@ -80,6 +83,27 @@ export default function Receipt() {
     }
   };
 
+  const handleReorder = () => {
+    if (!order) return;
+    const run = async (mode) => {
+      const ok = await reorderFromOrder(order, { mode });
+      if (ok) router.push("/(tabs)/favorites");
+    };
+    if (getCartItemCount() > 0) {
+      Alert.alert(
+        "Order again",
+        "Replace your cart or add these items?",
+        [
+          { text: "Cancel", style: "cancel" },
+          { text: "Add to cart", onPress: () => run("merge") },
+          { text: "Replace cart", onPress: () => run("replace") },
+        ]
+      );
+    } else {
+      run("replace");
+    }
+  };
+
   const renderStars = () => {
     return (
       <View className="flex-row items-center justify-center space-x-2 my-2">
@@ -117,19 +141,7 @@ export default function Receipt() {
 
   return (
     <SafeAreaView className="flex-1 bg-gray-50">
-      <View className="bg-[#CF2526] px-5 py-6 rounded-b-3xl shadow-md z-10 flex-row items-center relative">
-        <TouchableOpacity
-          onPress={() => router.back()}
-          className="absolute left-5 top-6 z-20 p-2 bg-white/20 rounded-full"
-        >
-          <Ionicons name="close" size={24} color="#fff" />
-        </TouchableOpacity>
-        <View className="flex-1 items-center">
-          <Ionicons name="receipt" size={32} color="#fff" />
-          <Text className="text-white text-xl font-bold mt-2">Digital Receipt</Text>
-          <Text className="text-white/80 text-sm">{orderDate}</Text>
-        </View>
-      </View>
+      <ScreenHeader title="Digital Receipt" subtitle={orderDate} />
 
       <ScrollView className="flex-1 px-4 pt-6" showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 40}}>
         
@@ -223,6 +235,15 @@ export default function Receipt() {
             )
           )}
         </View>
+
+        <TouchableOpacity
+          onPress={handleReorder}
+          className="bg-[#CF2526] py-4 rounded-2xl flex-row items-center justify-center mb-6 shadow-md"
+          activeOpacity={0.88}
+        >
+          <Ionicons name="refresh" size={22} color="#fff" />
+          <Text className="text-white font-bold text-lg ml-2">Order again</Text>
+        </TouchableOpacity>
 
       </ScrollView>
     </SafeAreaView>

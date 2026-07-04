@@ -5,6 +5,7 @@ import { db } from '../../config/firebaseConfig';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
+import ScreenHeader from '../../components/common/ScreenHeader';
 
 export default function ManageAddresses() {
   const router = useRouter();
@@ -171,15 +172,14 @@ export default function ManageAddresses() {
 
   return (
     <SafeAreaView className="flex-1 bg-gray-50">
-      <View className="bg-white px-5 py-4 border-b border-gray-200 flex-row items-center shadow-sm z-10">
-        <TouchableOpacity onPress={() => router.back()} className="mr-4">
-          <Ionicons name="arrow-back" size={24} color="#333" />
-        </TouchableOpacity>
-        <Text className="text-xl font-bold text-black flex-1">My Addresses</Text>
-        <TouchableOpacity onPress={openAddModal}>
-          <Text className="text-[#D42129] font-bold">+ Add New</Text>
-        </TouchableOpacity>
-      </View>
+      <ScreenHeader
+        title="My Addresses"
+        rightElement={
+          <TouchableOpacity onPress={openAddModal} activeOpacity={0.8}>
+            <Text className="text-[#CF2526] font-bold text-sm">+ Add</Text>
+          </TouchableOpacity>
+        }
+      />
 
       <View className="flex-1 px-4 pt-4">
         {loading ? (

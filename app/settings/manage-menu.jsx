@@ -23,6 +23,7 @@ import { categories } from "../../config/menuItems";
 import { useRoleGuard } from "../../hooks/useRoleGuard";
 import { getImage, imageMap } from "../../utils/imageMap";
 import { uploadMenuImageFromUri } from "../../utils/menuImageUpload";
+import ScreenHeader from "../../components/common/ScreenHeader";
 
 const BRAND = "#CF2526";
 const LOCAL_KEYS = Object.keys(imageMap);
@@ -268,18 +269,15 @@ export default function ManageMenu() {
 
   return (
     <SafeAreaView style={styles.safe} edges={["top", "left", "right"]}>
-      <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.headerBtn}>
-          <Ionicons name="chevron-back" size={22} color="#111" />
-        </TouchableOpacity>
-        <View style={styles.headerCenter}>
-          <Text style={styles.headerTitle}>Manage menu</Text>
-          <Text style={styles.headerSub}>{menuItems.length} items</Text>
-        </View>
-        <TouchableOpacity onPress={openAddModal} style={styles.addBtn}>
-          <Ionicons name="add" size={22} color="#fff" />
-        </TouchableOpacity>
-      </View>
+      <ScreenHeader
+        title="Manage menu"
+        subtitle={`${menuItems.length} items`}
+        rightElement={
+          <TouchableOpacity onPress={openAddModal} style={styles.addBtn}>
+            <Ionicons name="add" size={22} color="#fff" />
+          </TouchableOpacity>
+        }
+      />
 
       <View style={styles.searchWrap}>
         <Ionicons name="search" size={18} color="#9CA3AF" />

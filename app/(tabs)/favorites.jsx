@@ -6,13 +6,14 @@ import {
   Image,
   Alert,
 } from "react-native";
-import React from "react";
+import React, { useState } from "react";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useRouter } from "expo-router";
 import { useCart } from "../../store/cartContext";
 import { useToast } from "../../store/toastContext";
 import { getCartItemImage, getOrderItemImage } from "../../utils/cartHelpers";
+import ScreenHeader from "../../components/common/ScreenHeader";
 
 const formatDateTime = (iso) => {
   if (!iso) return "";
@@ -23,6 +24,21 @@ const formatDateTime = (iso) => {
     hour: "2-digit",
     minute: "2-digit",
   });
+};
+
+const CartItemImage = ({ item }) => {
+  const [failed, setFailed] = useState(false);
+  const source = failed
+    ? require("../../assets/images/logo.png")
+    : getCartItemImage(item);
+  return (
+    <Image
+      source={source}
+      className="w-[80px] h-[80px] rounded-xl bg-gray-100"
+      resizeMode="cover"
+      onError={() => setFailed(true)}
+    />
+  );
 };
 
 export default function CartTab() {
@@ -37,6 +53,7 @@ export default function CartTab() {
     isLoading,
     lastPlacedOrder,
     dismissPlacedOrder,
+    reorderFromOrder,
   } = useCart();
   const { showError, showInfo } = useToast();
 
@@ -73,6 +90,7 @@ export default function CartTab() {
 
   const renderCartItem = (item) => {
     const lineTotal = (parseFloat(item.price) || 0) * (item.quantity || 1);
+
     return (
       <View
         key={`${item.id}_${item.type || "menu"}`}
@@ -85,11 +103,7 @@ export default function CartTab() {
           elevation: 2,
         }}
       >
-        <Image
-          source={getCartItemImage(item)}
-          className="w-[80px] h-[80px] rounded-xl"
-          resizeMode="cover"
-        />
+        <CartItemImage item={item} />
 
         <View className="flex-1 ml-3 justify-center">
           <Text className="text-black font-bold text-base" numberOfLines={2}>
@@ -203,7 +217,12 @@ export default function CartTab() {
             <Text className="text-white font-bold">Track order</Text>
           </TouchableOpacity>
           <TouchableOpacity
-            onPress={() => dismissPlacedOrder()}
+            onPress={async () => {
+              const ok = await reorderFromOrder(lastPlacedOrder, { mode: "replace" });
+              if (ok) {
+                await dismissPlacedOrder();
+              }
+            }}
             className="flex-1 bg-gray-100 py-3 rounded-xl items-center"
           >
             <Text className="text-gray-800 font-bold">Order again</Text>
@@ -211,6 +230,14 @@ export default function CartTab() {
         </View>
       </View>
     );
+  };
+
+  const handleBack = () => {
+    if (router.canGoBack()) {
+      router.back();
+    } else {
+      router.push("/(tabs)/delivery");
+    }
   };
 
   if (isLoading) {
@@ -225,17 +252,17 @@ export default function CartTab() {
 
   return (
     <SafeAreaView className="flex-1 bg-[#F8F8F8]">
-      <View className="px-5 py-4 bg-white border-b border-gray-100">
-        <Text className="text-black text-xl font-bold text-center">
-          {showPlacedOnly ? "Your Order" : "Your Cart"}
-        </Text>
-        {!showPlacedOnly && (
-          <Text className="text-gray-500 text-sm text-center mt-1">
-            {getCartItemCount()} {getCartItemCount() === 1 ? "item" : "items"}
-            {cart.length > 0 ? ` · Rs. ${getCartTotal().toFixed(0)}` : ""}
-          </Text>
-        )}
-      </View>
+      <ScreenHeader
+        title={showPlacedOnly ? "Your Order" : "Your Cart"}
+        subtitle={
+          !showPlacedOnly
+            ? `${getCartItemCount()} ${getCartItemCount() === 1 ? "item" : "items"}${
+                cart.length > 0 ? ` · Rs. ${getCartTotal().toFixed(0)}` : ""
+              }`
+            : undefined
+        }
+        onBack={handleBack}
+      />
 
       <ScrollView className="flex-1 px-4 pt-4" showsVerticalScrollIndicator={false}>
         {showPlacedOnly ? (
@@ -259,6 +286,12 @@ export default function CartTab() {
                   className="bg-[#CF2526] px-8 py-3 rounded-full"
                 >
                   <Text className="text-white font-bold">Browse Menu</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={() => router.push("/settings/Myorders")}
+                  className="mt-4 px-6 py-3 rounded-full border border-[#CF2526]"
+                >
+                  <Text className="text-[#CF2526] font-bold">View order history</Text>
                 </TouchableOpacity>
               </View>
             )}

@@ -17,6 +17,8 @@ import * as Location from "expo-location";
 import { doc, onSnapshot } from "firebase/firestore";
 import { db } from "../../config/firebaseConfig";
 import { markOrderDelivered, updateRiderLocation } from "../../utils/orderAdminService";
+import { getOrderDeliveryLocation } from "../../utils/orderHelpers";
+import ScreenHeader from "../../components/common/ScreenHeader";
 
 const RESTAURANT = { latitude: 33.6955375, longitude: 73.0136001 };
 const BRAND = "#CF2526";
@@ -45,7 +47,7 @@ export default function ActiveDelivery() {
       const { status } = await Location.requestForegroundPermissionsAsync();
       if (status !== "granted" || cancelled) return;
       watchRef.current = await Location.watchPositionAsync(
-        { accuracy: Location.Accuracy.High, distanceInterval: 12, timeInterval: 5000 },
+        { accuracy: Location.Accuracy.High, distanceInterval: 8, timeInterval: 3000 },
         (pos) => {
           const loc = {
             latitude: pos.coords.latitude,
@@ -67,7 +69,7 @@ export default function ActiveDelivery() {
     };
   }, [orderId]);
 
-  const dest = order?.deliveryLocation;
+  const dest = getOrderDeliveryLocation(order);
   const openNav = () => {
     if (!dest) {
       Alert.alert("No GPS", "Customer location not set on this order.");
@@ -102,21 +104,22 @@ export default function ActiveDelivery() {
 
   return (
     <SafeAreaView style={s.root} edges={["top"]}>
-      <View style={s.topBar}>
-        <TouchableOpacity onPress={() => router.back()} style={s.backBtn}>
-          <Ionicons name="chevron-back" size={24} color="#000" />
-        </TouchableOpacity>
-        <View style={{ flex: 1 }}>
-          <Text style={s.topKicker}>ACTIVE DELIVERY</Text>
-          <Text style={s.topTitle}>On delivery</Text>
-          <Text style={s.topSub} numberOfLines={1}>
-            #{String(orderId).slice(-6).toUpperCase()} · {order?.address || "Customer"}
-          </Text>
-        </View>
-        <TouchableOpacity onPress={openNav} style={s.navChip}>
-          <Ionicons name="navigate" size={18} color="#fff" />
-        </TouchableOpacity>
-      </View>
+      <ScreenHeader
+        centerElement={
+          <View className="items-center">
+            <Text style={s.topKicker}>ACTIVE DELIVERY</Text>
+            <Text style={s.topTitle}>On delivery</Text>
+            <Text style={s.topSub} numberOfLines={1}>
+              #{String(orderId).slice(-6).toUpperCase()} · {order?.address || "Customer"}
+            </Text>
+          </View>
+        }
+        rightElement={
+          <TouchableOpacity onPress={openNav} style={s.navChip}>
+            <Ionicons name="navigate" size={18} color="#fff" />
+          </TouchableOpacity>
+        }
+      />
 
       {loading ? (
         <ActivityIndicator size="large" color={BRAND} style={{ marginTop: 40 }} />

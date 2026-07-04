@@ -196,6 +196,7 @@ import { useRouter } from "expo-router";
 import { useToast } from "../../store/toastContext";
 import { getCartItemImage } from "../../utils/cartHelpers";
 import { useLocation } from "../../store/locationContext";
+import ScreenHeader from "../common/ScreenHeader";
 
 const CartComponent = ({ visible, onClose }) => {
   const {
@@ -356,28 +357,18 @@ const CartComponent = ({ visible, onClose }) => {
     <Modal visible={visible} animationType="slide" transparent>
       <View style={{ flex: 1, backgroundColor: "#00000080", justifyContent: "flex-end" }}>
         <View className="bg-white rounded-t-3xl max-h-[85%]">
-          {/* Header */}
-          <View className="flex-row items-center p-4 border-b border-dashed border-gray-300">
-            <TouchableOpacity
-              onPress={() => router.back()}
-              className="w-10 h-10 bg-white rounded-full items-center justify-center shadow-md"
-            >
-              <Ionicons name="chevron-back" size={26} color="#000" />
-            </TouchableOpacity>
-
-            <View className="flex-1 items-center">
-              <Text className="text-black text-xl font-bold">
-                Cart ({getCartItemCount()})
-              </Text>
-            </View>
-
-            <TouchableOpacity
-              onPress={onClose}
-              className="w-10 h-10 bg-white rounded-full items-center justify-center shadow-md"
-            >
-              <Ionicons name="close" size={24} color="#000" />
-            </TouchableOpacity>
-          </View>
+          <ScreenHeader
+            title={`Cart (${getCartItemCount()})`}
+            onBack={onClose}
+            rightElement={
+              <TouchableOpacity
+                onPress={onClose}
+                className="w-10 h-10 bg-white rounded-full items-center justify-center shadow-md"
+              >
+                <Ionicons name="close" size={24} color="#000" />
+              </TouchableOpacity>
+            }
+          />
 
           <ScrollView className="p-4" showsVerticalScrollIndicator={false}>
             {/* Delivery / Pickup summary (end-to-end feel) */}
@@ -389,7 +380,7 @@ const CartComponent = ({ visible, onClose }) => {
               <View className="flex-row items-center justify-between">
                 <View className="flex-row items-center flex-1 pr-2">
                   <Ionicons
-                    name={getDisplayInfo()?.title === "Home" ? "storefront-outline" : "location-outline"}
+                    name={getDisplayInfo()?.title === "Take Away" ? "storefront-outline" : "location-outline"}
                     size={18}
                     color="#CF2526"
                   />

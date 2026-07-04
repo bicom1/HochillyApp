@@ -11,14 +11,11 @@ import {
   TextInput,
   FlatList,
 } from "react-native";
-import { useRouter } from "expo-router";
-import React, { useEffect, useState, useRef } from "react";
+import { useRouter, useSegments } from "expo-router";
+import React, { useCallback, useState } from "react";
 import { SafeAreaView } from "react-native-safe-area-context";
 import * as Animatable from "react-native-animatable";
-import { collection, getDocs, query } from "firebase/firestore";
-import { db } from "../../config/firebaseConfig";
-import { menuItems, categories } from "../../config/menuItems";
-import { getImage } from "../../utils/imageMap";
+import { useFocusEffect } from "@react-navigation/native";
 import home1 from "../../assets/images/home1.png";
 import logo from "../../assets/images/logo.png";
 import locationicon from "../../assets/images/locationicon.png";
@@ -26,49 +23,44 @@ import deliveryicon from "../../assets/images/deliveryicon.png";
 import { Fonts } from "../../constants/Typography";
 import LocationBar from "../../components/common/LocationBar";
 import { useLocation } from "../../store/locationContext";
+import { useMenu } from "../../store/menuContext";
 import SlidingCategoryTabs from "../../components/menu/SlidingCategoryTabs";
+import WhatsNewBanner from "../../components/home/WhatsNewBanner";
+import Ionicons from "@expo/vector-icons/Ionicons";
+import { resolveItemImage } from "../../utils/menuImageResolver";
+
+const getMenuCardImage = (item) => {
+  if (item?.image) {
+    if (item.image.uri) return item.image;
+    return item.image;
+  }
+  return resolveItemImage(item) || logo;
+};
 
 const { width: screenWidth, height: screenHeight } = Dimensions.get("window");
 
 export default function Home() {
   const router = useRouter();
+  const segments = useSegments();
+  const isHomeTab = segments[segments.length - 1] === "delivery";
   const { orderType, setOrderType } = useLocation();
-  const [selectedCategory, setSelectedCategory] = useState('all');
-  const [menuItemsData, setMenuItemsData] = useState(menuItems);
-  const [loading, setLoading] = useState(false);
+  const {
+    items: menuItemsData,
+    categories,
+    loading,
+    refreshMenu,
+  } = useMenu();
+  const [selectedCategory, setSelectedCategory] = useState("all");
+  const [expandedCategories, setExpandedCategories] = useState({});
   const [animationKey, setAnimationKey] = useState(0);
-  const [searchQuery, setSearchQuery] = useState('');
+  const [searchQuery, setSearchQuery] = useState("");
   const [isSearchVisible, setIsSearchVisible] = useState(false);
 
-  useEffect(() => {
-    fetchMenuItems();
-  }, []);
-
-  const fetchMenuItems = async () => {
-    try {
-      setLoading(true);
-      const menuQuery = query(collection(db, "menu"));
-      const menuSnapshot = await getDocs(menuQuery);
-      
-      if (!menuSnapshot.empty) {
-        const fetchedItems = [];
-        menuSnapshot.forEach((doc) => {
-          const data = doc.data();
-          fetchedItems.push({
-            id: doc.id,
-            ...data,
-            image: data.imageAsset ? getImage(data.imageAsset) : (data.image || null),
-          });
-        });
-        setMenuItemsData(fetchedItems.length > 0 ? fetchedItems : menuItems);
-      }
-    } catch (error) {
-      console.log("Using local menu items", error);
-      setMenuItemsData(menuItems);
-    } finally {
-      setLoading(false);
-    }
-  };
+  useFocusEffect(
+    useCallback(() => {
+      refreshMenu(true);
+    }, [refreshMenu])
+  );
 
   // Get filtered items based on category and search
   const getFilteredItems = () => {
@@ -90,38 +82,49 @@ export default function Home() {
     return items;
   };
 
-  // Group items by category for "all" view
-  const getGroupedItemsByCategory = () => {
-    const grouped = {};
-    const categoriesWithItems = categories.filter(cat => cat.id !== 'all');
-    
-    categoriesWithItems.forEach(category => {
+  // Ordered category sections for "All" view (4 items preview per section)
+  const getOrderedCategorySections = () => {
+    const categoriesWithItems = categories.filter((cat) => cat.id !== "all");
+    const sections = [];
+
+    categoriesWithItems.forEach((category) => {
       let itemsInCategory = menuItemsData.filter(
-        item => item.category === category.id
+        (item) => item.category === category.id
       );
-      
+
       if (searchQuery.trim()) {
         const query = searchQuery.toLowerCase().trim();
-        itemsInCategory = itemsInCategory.filter(item =>
-          item.name.toLowerCase().includes(query) ||
-          (item.description && item.description.toLowerCase().includes(query))
+        itemsInCategory = itemsInCategory.filter(
+          (item) =>
+            item.name.toLowerCase().includes(query) ||
+            (item.description &&
+              item.description.toLowerCase().includes(query))
         );
       }
-      
+
       if (itemsInCategory.length > 0) {
-        grouped[category.id] = {
+        sections.push({
+          id: category.id,
           name: category.name,
-          items: itemsInCategory.slice(0, 4)
-        };
+          items: itemsInCategory,
+        });
       }
     });
-    
-    return grouped;
+
+    return sections;
+  };
+
+  const toggleCategoryExpand = (categoryId) => {
+    setExpandedCategories((prev) => ({
+      ...prev,
+      [categoryId]: !prev[categoryId],
+    }));
   };
 
   const handleCategoryChange = (categoryId) => {
     setSelectedCategory(categoryId);
-    setAnimationKey(prev => prev + 1);
+    setExpandedCategories({});
+    setAnimationKey((prev) => prev + 1);
   };
 
   const handleSearchToggle = () => {
@@ -197,7 +200,7 @@ export default function Home() {
             }}
           >
             <Image
-              source={item.image || logo}
+              source={getMenuCardImage(item)}
               style={{ 
                 width: '92%', 
                 height: '92%',
@@ -269,20 +272,21 @@ export default function Home() {
     );
   };
 
-  // Render all categories with items
+  // Render all categories with 2×2 preview (4 items) + See all expand
   const renderAllCategoriesView = () => {
     const cardWidth = (screenWidth - 56) / 2;
-    const groupedItems = getGroupedItemsByCategory();
-    const categoryKeys = Object.keys(groupedItems);
+    const sections = getOrderedCategorySections();
 
-    if (categoryKeys.length === 0) {
+    if (sections.length === 0) {
       return (
         <View className="py-16 items-center px-6">
           <Text
             className="text-gray-400 text-base text-center"
             style={{ fontFamily: Fonts.Poppins.Medium }}
           >
-            {searchQuery ? 'No items found matching your search' : 'No items available'}
+            {searchQuery
+              ? "No items found matching your search"
+              : "No items available"}
           </Text>
         </View>
       );
@@ -295,23 +299,63 @@ export default function Home() {
         duration={600}
         className="mb-6"
       >
-        {categoryKeys.map((categoryId, categoryIndex) => {
-          const categoryData = groupedItems[categoryId];
-          
+        {sections.map((section, categoryIndex) => {
+          const isExpanded = !!expandedCategories[section.id];
+          const displayItems = isExpanded
+            ? section.items
+            : section.items.slice(0, 4);
+          const hasMore = section.items.length > 4;
+
           return (
-            <View key={categoryId} className="mb-10">
+            <View key={section.id} className="mb-10">
               <Animatable.View
                 animation="fadeIn"
                 duration={500}
-                delay={categoryIndex * 120}
-                className="px-6"
+                delay={categoryIndex * 100}
+                className="px-6 mb-4"
               >
-                <View className="flex-row flex-wrap justify-between">
-                  {categoryData.items.map((item, index) => 
-                    renderMenuItem(item, index, cardWidth)
+                <View className="flex-row items-end justify-between">
+                  <View className="flex-1 pr-3">
+                    <Text
+                      className="text-xl font-bold italic"
+                      style={{
+                        fontFamily: Fonts.Shrikhand,
+                        color: "#1F2937",
+                      }}
+                    >
+                      {section.name}
+                    </Text>
+                    <View className="mt-2 w-16 h-[3px] bg-[#D42129] rounded-full" />
+                  </View>
+                  {hasMore && (
+                    <TouchableOpacity
+                      onPress={() => toggleCategoryExpand(section.id)}
+                      className="flex-row items-center px-3 py-1.5 rounded-full bg-[#FEE2E2]"
+                      activeOpacity={0.8}
+                    >
+                      <Text
+                        className="text-[#CF2526] font-semibold text-sm mr-1"
+                        style={{ fontFamily: Fonts.Poppins.SemiBold }}
+                      >
+                        {isExpanded
+                          ? "Show less"
+                          : `See all (${section.items.length})`}
+                      </Text>
+                      <Ionicons
+                        name={isExpanded ? "chevron-up" : "chevron-forward"}
+                        size={16}
+                        color="#CF2526"
+                      />
+                    </TouchableOpacity>
                   )}
                 </View>
               </Animatable.View>
+
+              <View className="px-6 flex-row flex-wrap justify-between">
+                {displayItems.map((item, index) =>
+                  renderMenuItem(item, index, cardWidth)
+                )}
+              </View>
             </View>
           );
         })}
@@ -521,7 +565,7 @@ export default function Home() {
                       }`}
                       style={{ fontFamily: Fonts.Urbanist.Bold }}
                     >
-                      Home
+                      Take Away
                     </Text>
                   </TouchableOpacity>
 
@@ -592,11 +636,18 @@ export default function Home() {
               elevation: 10,
             }}
           >
+            {/* What's New — promo carousel (Home tab only, not Menu tab) */}
+            {isHomeTab && (
+              <View className="px-6 mb-8">
+                <WhatsNewBanner showTitle />
+              </View>
+            )}
+
             {/* Explore Menu Header */}
             <View className="px-6 mb-7">
               <Text
                 className="text-2xl font-bold italic"
-               style={{ fontFamily: Fonts.Shrikhand, color: "#1F2937" }}
+                style={{ fontFamily: Fonts.Shrikhand, color: "#1F2937" }}
               >
                 Explore Menu
               </Text>

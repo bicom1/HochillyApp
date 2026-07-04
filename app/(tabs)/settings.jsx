@@ -196,7 +196,7 @@ const Settings = () => {
           icon="receipt-outline"
            iconColor="#CF2526"  
           title="My Orders"
-          subtitle="View your order history"
+          subtitle="History, receipts & order again"
           onPress={() => router.push("/settings/Myorders")}
           rightElement={<Ionicons name="chevron-forward" size={20} color="#000" />}
         />

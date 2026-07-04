@@ -29,6 +29,7 @@ import { doc, onSnapshot } from "firebase/firestore";
 import { db } from "../../config/firebaseConfig";
 import { updateOrderStatus } from "../../utils/orderAdminService";
 import { useRoleGuard } from "../../hooks/useRoleGuard";
+import ScreenHeader from "../../components/common/ScreenHeader";
 
 // ─────────────────────────────────────────────────────────────
 //  STATUS FLOW CONFIG
@@ -228,32 +229,19 @@ const AdminOrderStatus = () => {
   // ─────────────────────────────────────────────────────────────
   return (
     <SafeAreaView className="flex-1 bg-gray-50">
+      <ScreenHeader
+        title="Update Order"
+        subtitle={`#${(orderData?.id || resolvedOrderId)?.slice(-8)?.toUpperCase()}`}
+        rightElement={
+          updating ? (
+            <ActivityIndicator size="small" color="#CF2526" />
+          ) : null
+        }
+      />
       <ScrollView
         contentContainerStyle={{ flexGrow: 1, paddingBottom: 36 }}
         showsVerticalScrollIndicator={false}
       >
-
-        {/* ══════════ HEADER ══════════ */}
-        <View className="flex-row items-center justify-between px-5 pt-4 pb-3 bg-white border-b border-gray-100">
-          <TouchableOpacity
-            onPress={() => router.back()}
-            className="w-10 h-10 bg-gray-50 rounded-full items-center justify-center"
-          >
-            <Ionicons name="chevron-back" size={24} color="#000" />
-          </TouchableOpacity>
-
-          <View className="items-center">
-            <Text className="text-lg font-bold text-black">Update Order</Text>
-            <Text className="text-xs text-gray-400 mt-0.5">
-              #{(orderData?.id || resolvedOrderId)?.slice(-8)?.toUpperCase()}
-            </Text>
-          </View>
-
-          {updating
-            ? <ActivityIndicator size="small" color="#CF2526" />
-            : <View className="w-8" />
-          }
-        </View>
 
         {/* ══════════ CURRENT STATUS BANNER ══════════ */}
         <View

@@ -35,7 +35,9 @@ import {
 import {
   getStorage, ref as storageRef, uploadBytes, getDownloadURL,
 } from "firebase/storage";
-import { db } from "../../config/firebaseConfig";
+import { db, auth } from "../../config/firebaseConfig";
+import { acceptOrderAsRider, updateRiderLocation } from "../../utils/orderAdminService";
+import { getOrderDeliveryLocation } from "../../utils/orderHelpers";
 
 // ─── CONSTANTS ────────────────────────────────────────────────────────────────
 const GOOGLE_MAPS_API_KEY = "AIzaSyDkMhHIeqzP1r6OxHmNsTW8qq8faJJ4fRI";
@@ -217,7 +219,7 @@ const OrderCard = ({ order, onAccept, onView }) => {
         <TouchableOpacity style={rst.viewBtn} onPress={() => onView(order)}>
           <Text style={rst.viewBtnTxt}>View Details</Text>
         </TouchableOpacity>
-        {order.status === "ready" && (
+        {["ready", "confirmed", "preparing"].includes(order.status) && (
           <TouchableOpacity style={rst.acceptBtn} onPress={() => onAccept(order)}>
             <Ionicons name="bicycle" size={15} color="#fff" />
             <Text style={rst.acceptBtnTxt}>Accept & Deliver</Text>
@@ -467,7 +469,7 @@ const ActiveDelivery = ({ order, riderInfo, riderCoords, onStatusUpdate, onOpenC
   const [mapReady, setMapReady] = useState(false);
   const mapRef = useRef(null);
   const status = STATUS_MAP[order.status] || STATUSES[0];
-  const dest = order.deliveryLocation;
+  const dest = getOrderDeliveryLocation(order);
 
   useEffect(() => {
     if (riderCoords && dest) {
@@ -612,12 +614,12 @@ const ActiveDelivery = ({ order, riderInfo, riderCoords, onStatusUpdate, onOpenC
 const RiderApp = () => {
   const insets = useSafeAreaInsets();
 
-  // Rider profile (in real app, come from auth)
+  // Rider profile from Firebase Auth
   const [riderInfo, setRiderInfo] = useState({
-    id: "rider_001",
-    name: "Ali Raza",          // ← Rider name shown in customer chat header
-    phone: "+92 300 1234567",
-    vehicle: "Honda CD-70",
+    id: "",
+    name: "Rider",
+    phone: "",
+    vehicle: "Motorcycle",
     rating: 4.9,
     photo: null,
   });
@@ -636,8 +638,51 @@ const RiderApp = () => {
 
   const gpsWatchRef = useRef(null);
   const prevCoordsRef = useRef(null);
+  const activeOrderRef = useRef(null);
 
-  const showToast = useCallback((message, type = "info") => setToast({ visible: true, message, type }), []);
+  useEffect(() => {
+    activeOrderRef.current = activeOrder;
+  }, [activeOrder]);
+
+  useEffect(() => {
+    const user = auth.currentUser;
+    if (!user) return;
+    setRiderInfo((prev) => ({
+      ...prev,
+      id: user.uid,
+      name: user.displayName || prev.name || "Rider",
+      phone: user.phoneNumber || prev.phone,
+    }));
+  }, []);
+
+  const showToast = useCallback(
+    (message, type = "info") => setToast({ visible: true, message, type }),
+    []
+  );
+
+  const pushRiderLocation = useCallback(async (orderId, coords) => {
+    if (!orderId || !coords) return;
+    const prev = prevCoordsRef.current;
+    const moved =
+      !prev ||
+      Math.abs(prev.latitude - coords.latitude) > 0.00008 ||
+      Math.abs(prev.longitude - coords.longitude) > 0.00008;
+    if (!moved) return;
+    prevCoordsRef.current = coords;
+    try {
+      await updateRiderLocation(orderId, coords);
+    } catch (e) {
+      console.warn("[Rider GPS]", e.message);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!riderInfo.id || activeOrder) return;
+    const mine = orders.find(
+      (o) => o.riderId === riderInfo.id && o.status === "out_for_delivery"
+    );
+    if (mine) setActiveOrder(mine);
+  }, [orders, riderInfo.id, activeOrder]);
 
   // ── Fetch orders from Firestore ──────────────────────────────────────────
   useEffect(() => {
@@ -676,24 +721,21 @@ const RiderApp = () => {
     if (status !== "granted") { showToast("Location permission denied", "error"); return; }
     setGpsActive(true);
     gpsWatchRef.current = await Location.watchPositionAsync(
-      { accuracy: Location.Accuracy.High, timeInterval: 4000, distanceInterval: 10 },
+      { accuracy: Location.Accuracy.High, timeInterval: 3000, distanceInterval: 8 },
       async (pos) => {
-        const coords = { latitude: pos.coords.latitude, longitude: pos.coords.longitude, heading: pos.coords.heading || 0 };
+        const coords = {
+          latitude: pos.coords.latitude,
+          longitude: pos.coords.longitude,
+          heading: pos.coords.heading || 0,
+        };
         setRiderCoords(coords);
-        // Push to Firestore on active order
-        setActiveOrder(prev => {
-          if (!prev?.id) return prev;
-          const prev2 = prevCoordsRef.current;
-          const moved = !prev2 || Math.abs(prev2.latitude - coords.latitude) > 0.0001 || Math.abs(prev2.longitude - coords.longitude) > 0.0001;
-          if (moved) {
-            updateDoc(doc(db, "orders", String(prev.id)), { riderLocation: coords }).catch(() => { });
-            prevCoordsRef.current = coords;
-          }
-          return prev;
-        });
+        const active = activeOrderRef.current;
+        if (active?.id && active.status === "out_for_delivery") {
+          await pushRiderLocation(active.id, coords);
+        }
       }
     );
-  }, []);
+  }, [pushRiderLocation]);
 
   const stopGPS = useCallback(() => {
     gpsWatchRef.current?.remove();
@@ -709,22 +751,40 @@ const RiderApp = () => {
 
   // ── Accept order ─────────────────────────────────────────────────────────
   const acceptOrder = async (order) => {
+    if (!riderInfo.id) {
+      showToast("Sign in as a rider to accept orders", "error");
+      return;
+    }
     try {
-      await updateDoc(doc(db, "orders", String(order.id)), {
+      const loc = riderCoords || (await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High }).then(
+        (p) => ({
+          latitude: p.coords.latitude,
+          longitude: p.coords.longitude,
+          heading: p.coords.heading || 0,
+        })
+      ).catch(() => null));
+
+      await acceptOrderAsRider(order.id, riderInfo.id, riderInfo.name, loc, {
+        riderPhone: riderInfo.phone || null,
+        riderVehicle: riderInfo.vehicle || null,
+        riderPhoto: riderInfo.photo || null,
+      });
+
+      if (loc) await pushRiderLocation(order.id, loc);
+
+      setActiveOrder({
+        ...order,
         status: "out_for_delivery",
+        deliveryStatus: "out_for_delivery",
         riderId: riderInfo.id,
         riderName: riderInfo.name,
-        riderPhone: riderInfo.phone,
-        riderVehicle: riderInfo.vehicle,
-        riderPhoto: riderInfo.photo || null,
-        riderLocation: riderCoords || null,
+        riderLocation: loc,
       });
-      setActiveOrder({ ...order, status: "out_for_delivery", riderName: riderInfo.name });
       setTab("active");
-      showToast("✅ Order accepted! Start delivery.", "success");
+      showToast("Order accepted — customer can track you live", "success");
     } catch (e) {
       console.error(e);
-      showToast("Failed to accept order", "error");
+      showToast("Failed to accept order. Check connection & rider role.", "error");
     }
   };
 

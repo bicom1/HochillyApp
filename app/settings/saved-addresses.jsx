@@ -13,6 +13,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import ScreenHeader from "../../components/common/ScreenHeader";
 import {
   collection,
   getDocs,
@@ -157,16 +158,7 @@ const SavedAddresses = () => {
 
   return (
     <SafeAreaView className="flex-1 bg-[#FFFFFF]">
-      {/* HEADER */}
-      <View className="px-4 pt-4 pb-2 flex-row items-center">
-        <TouchableOpacity onPress={() => router.back()} className="mr-3">
-          <Ionicons name="arrow-back" size={24} color="#666666" />
-        </TouchableOpacity>
-        <View className="flex-1 items-center">
-          <Text className="text-[#000000] text-2xl font-bold">Saved Addresses</Text>
-        </View>
-        <View className="w-6" /> {/* placeholder for centering */}
-      </View>
+      <ScreenHeader title="Saved Addresses" />
 
       {loading ? (
         <ActivityIndicator size="large" color="#f49b33" style={{ marginTop: 40 }} />

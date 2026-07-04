@@ -4,6 +4,8 @@ import { CartProvider } from "../store/cartContext";
 import { FavoritesProvider } from "../store/favoritesContext";
 import { ToastProvider } from "../store/toastContext";
 import { LocationProvider } from "../store/locationContext";
+import { MenuProvider } from "../store/menuContext";
+import { OrderNotificationProvider } from "../store/orderNotificationContext";
 import { usePasswordResetDeepLink } from "../hooks/usePasswordResetDeepLink";
 
 function RootNavigator() {
@@ -23,13 +25,17 @@ function RootNavigator() {
 export default function RootLayout() {
   return (
     <ToastProvider>
-      <LocationProvider>
-        <CartProvider>
-          <FavoritesProvider>
-            <RootNavigator />
-          </FavoritesProvider>
-        </CartProvider>
-      </LocationProvider>
+      <OrderNotificationProvider>
+        <LocationProvider>
+          <MenuProvider>
+            <CartProvider>
+              <FavoritesProvider>
+                <RootNavigator />
+              </FavoritesProvider>
+            </CartProvider>
+          </MenuProvider>
+        </LocationProvider>
+      </OrderNotificationProvider>
     </ToastProvider>
   );
 }

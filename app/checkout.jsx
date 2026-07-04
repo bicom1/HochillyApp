@@ -566,7 +566,13 @@ import { doc, getDoc } from "firebase/firestore";
 import { db, auth } from "../config/firebaseConfig";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { placeOrder } from "../utils/orderService";
-import { getCartItemImage } from "../utils/cartHelpers";
+import { getCartItemImage, normalizeCartItem } from "../utils/cartHelpers";
+import ScreenHeader from "../components/common/ScreenHeader";
+import {
+  buildLineItemsAndFeesFromCart,
+  createWooCommerceOrder,
+  isWooConfigured,
+} from "../utils/woocommerce";
 
 const Checkout = () => {
   const router = useRouter();
@@ -646,15 +652,64 @@ const Checkout = () => {
       const orderNumber = `ORD${Date.now()}`;
       const trackingNumber = `TRK${Date.now()}`;
 
+      let wcOrderId = null;
+      if (isWooConfigured()) {
+        try {
+          const displayName =
+            userName || auth.currentUser?.displayName || "Guest";
+          const parts = displayName.trim().split(/\s+/);
+          const billing = {
+            first_name: parts[0] || "Guest",
+            last_name: parts.slice(1).join(" ") || ".",
+            email: auth.currentUser?.email || "guest@houseofchilly.com",
+            phone: userPhone || "",
+            address_1: deliveryAddress,
+            city:
+              orderType === "pickup"
+                ? "Islamabad"
+                : locations.delivery?.city || "Islamabad",
+            country: "PK",
+          };
+          const { lineItems, feeLines } = buildLineItemsAndFeesFromCart(cart, {
+            deliveryFee,
+            discount,
+          });
+          const wcOrder = await createWooCommerceOrder({
+            billing,
+            shipping: billing,
+            lineItems,
+            feeLines,
+            customerNote: `Mobile app order ${orderNumber}`,
+            metaData: [
+              { key: "app_order_number", value: orderNumber },
+              { key: "app_tracking", value: trackingNumber },
+            ],
+          });
+          wcOrderId = wcOrder?.id ?? null;
+        } catch (wcErr) {
+          console.warn(
+            "[Checkout] WooCommerce:",
+            wcErr?.response?.data || wcErr.message
+          );
+        }
+      }
+
       const orderData = {
         userName: userName || auth.currentUser?.displayName || "",
         address: deliveryAddress,
+        deliveryAddress,
         streetAddress: deliveryAddress,
         locationType: orderType === "pickup" ? "pickup" : "delivery",
         latitude:
           orderType === "pickup" ? PICKUP_COORDS.latitude : selected.latitude,
         longitude:
           orderType === "pickup" ? PICKUP_COORDS.longitude : selected.longitude,
+        deliveryLocation:
+          orderType === "pickup"
+            ? PICKUP_COORDS
+            : selected.latitude && selected.longitude
+              ? { latitude: selected.latitude, longitude: selected.longitude }
+              : null,
         phoneNumber: userPhone,
         subtotal,
         deliveryFee,
@@ -670,17 +725,22 @@ const Checkout = () => {
         orderNumber,
         trackingNumber,
         createdAt: new Date().toISOString(),
-        items: cart.map((item) => ({
-          id: item.id,
-          menuItemId: item.menuItemId || item.id,
-          name: item.name,
-          price: item.price,
-          quantity: item.quantity,
-          type: item.type || "menu",
-          imageUrl: item.imageUrl || null,
-          imageAssetName: item.imageAssetName || null,
-          category: item.category || null,
-        })),
+        items: cart.map((item) => {
+          const n = normalizeCartItem(item);
+          return {
+            id: n.id,
+            menuItemId: n.menuItemId,
+            wcProductId: n.wcProductId || null,
+            name: n.name,
+            price: n.price,
+            quantity: n.quantity,
+            type: n.type || "menu",
+            imageUrl: n.imageUrl || null,
+            imageAssetName: n.imageAssetName || null,
+            category: n.category || null,
+          };
+        }),
+        wcOrderId,
       };
 
       const result = await placeOrder(orderData);
@@ -764,16 +824,7 @@ const Checkout = () => {
       className="flex-1 bg-white"
       style={Platform.OS === "android" ? { paddingBottom: 20 } : {}}
     >
-      {/* HEADER */}
-      <View className="flex-row items-center justify-center px-5 py-4 border-b border-dashed border-gray-300 relative">
-        <TouchableOpacity
-          onPress={() => router.back()}
-          className="absolute left-5 p-2 rounded-full bg-white shadow-md"
-        >
-          <Ionicons name="chevron-back" size={24} color="#000" />
-        </TouchableOpacity>
-        <Text className="text-2xl font-bold">Payment</Text>
-      </View>
+      <ScreenHeader title="Payment" />
 
       <ScrollView className="flex-1 px-4" showsVerticalScrollIndicator={false}>
 
@@ -786,7 +837,7 @@ const Checkout = () => {
           <View className="bg-white rounded-2xl p-4 mb-4 border border-[#CF2526]">
             <View className="flex-row items-center mb-2">
               <Ionicons name="home-outline" size={20} color="#CF2526" />
-              <Text className="ml-2 font-bold text-gray-800">Home</Text>
+              <Text className="ml-2 font-bold text-gray-800">Take Away</Text>
             </View>
             <Text className="text-gray-700 text-sm">{PICKUP_ADDRESS}</Text>
           </View>
