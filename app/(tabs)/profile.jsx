@@ -22,8 +22,19 @@ export default function Profile() {
 
   useEffect(() => {
     const fetchUserEmail = async () => {
+      const isGuest = (await AsyncStorage.getItem("isGuest")) === "true";
       const email = await AsyncStorage.getItem("userEmail");
       const role = await AsyncStorage.getItem("userRole");
+
+      // Guest must never show saved account details
+      if (isGuest) {
+        setUserEmail(null);
+        setUserRole("customer");
+        setOrderCount(0);
+        setLoading(false);
+        return;
+      }
+
       setUserEmail(email);
       setUserRole(role || "customer");
     };
@@ -35,6 +46,7 @@ export default function Profile() {
     if (userEmail) {
       fetchUserStats();
     } else {
+      setOrderCount(0);
       setLoading(false);
     }
   }, [userEmail]);

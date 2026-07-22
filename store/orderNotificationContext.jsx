@@ -12,10 +12,11 @@ import {
 } from "../utils/orderNotifications";
 import { haversineKm } from "../utils/routingService";
 import { getOrderDeliveryLocation } from "../utils/orderHelpers";
+import { sendOrderNotificationEmail } from "../utils/forgotPasswordApi";
 
 /**
  * Watches the signed-in customer's orders and sends local notifications
- * when status changes (e.g. rider starts delivery).
+ * (+ optional email via Resend backend) when status changes.
  */
 export function OrderNotificationProvider({ children }) {
   const statusRef = useRef({});
@@ -26,6 +27,34 @@ export function OrderNotificationProvider({ children }) {
     initNotifications();
 
     let ordersUnsub = null;
+
+    const maybeEmailOrderUpdate = async (order, msg, status) => {
+      try {
+        const emailOn = (await AsyncStorage.getItem("emailUpdates")) !== "false";
+        if (!emailOn) return;
+        const email =
+          order?.userEmail ||
+          order?.customerEmail ||
+          (await AsyncStorage.getItem("userEmail"));
+        if (!email || email === "guest") return;
+
+        const orderRef = order?.orderNumber
+          ? String(order.orderNumber)
+          : order?.id
+            ? `#${String(order.id).slice(-6).toUpperCase()}`
+            : "";
+
+        sendOrderNotificationEmail({
+          email,
+          title: msg.title,
+          body: msg.body,
+          orderRef,
+          status,
+        });
+      } catch (e) {
+        console.warn("[OrderNotifications] email skipped:", e?.message || e);
+      }
+    };
 
     const authUnsub = onAuthStateChanged(auth, async (user) => {
       if (ordersUnsub) {
@@ -62,6 +91,7 @@ export function OrderNotificationProvider({ children }) {
                   type: "order_status",
                 });
                 showToast(`${msg.title}. ${msg.body}`, msg.toastType || "info");
+                maybeEmailOrderUpdate(order, msg, norm);
               }
             }
 
@@ -79,6 +109,7 @@ export function OrderNotificationProvider({ children }) {
                     type: "rider_near",
                   });
                   showToast(`${near.title}. ${near.body}`, near.toastType || "success");
+                  maybeEmailOrderUpdate(order, near, "rider_near");
                 }
               }
             }

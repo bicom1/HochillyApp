@@ -197,6 +197,8 @@ import { useToast } from "../../store/toastContext";
 import { getCartItemImage } from "../../utils/cartHelpers";
 import { useLocation } from "../../store/locationContext";
 import ScreenHeader from "../common/ScreenHeader";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { auth } from "../../config/firebaseConfig";
 
 const CartComponent = ({ visible, onClose }) => {
   const {
@@ -258,11 +260,26 @@ const CartComponent = ({ visible, onClose }) => {
     );
   };
 
-  const handleCheckout = () => {
+  const handleCheckout = async () => {
     if (cart.length === 0) {
       showError("Add items to cart first");
       return;
     }
+
+    const isGuest = (await AsyncStorage.getItem("isGuest")) === "true";
+    const userId = await AsyncStorage.getItem("userId");
+    const signedIn =
+      !!auth.currentUser || (userId && userId !== "guest" && !isGuest);
+
+    if (!signedIn || isGuest) {
+      showInfo(
+        "Please sign up or sign in first so you can place your order."
+      );
+      onClose();
+      router.push("/(auth)/signin");
+      return;
+    }
+
     onClose();
     router.push("/checkout");
   };

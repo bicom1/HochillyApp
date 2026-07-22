@@ -1,15 +1,19 @@
 import { View, Text, TouchableOpacity, ScrollView, Image } from "react-native";
-import React from "react";
+import React, { useState } from "react";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { getOrderItemImage } from "../../utils/cartHelpers";
 import ScreenHeader from "../../components/common/ScreenHeader";
+import RateOrderPrompt from "../../components/common/RateOrderPrompt";
+import { useToast } from "../../store/toastContext";
 
 const PaymentConfirm = () => {
   const router = useRouter();
   const { order } = useLocalSearchParams();
+  const { showInfo } = useToast();
   const orderData = order ? JSON.parse(order) : null;
+  const [showRatePrompt, setShowRatePrompt] = useState(true);
 
   if (!orderData) return null;
 
@@ -34,6 +38,18 @@ const PaymentConfirm = () => {
 
   const handleViewCart = () => {
     router.push("/(tabs)/favorites");
+  };
+
+  const handleRate = () => {
+    setShowRatePrompt(false);
+    if (orderData.id) {
+      router.push({
+        pathname: "/settings/receipt",
+        params: { orderId: String(orderData.id) },
+      });
+    } else {
+      showInfo("You can rate this order from My Orders after delivery.");
+    }
   };
 
   return (
@@ -121,7 +137,17 @@ const PaymentConfirm = () => {
             <Text className="text-white text-lg font-bold">Track delivery</Text>
           </TouchableOpacity>
         </View>
+        <View className="h-28" />
       </ScrollView>
+
+      <RateOrderPrompt
+        visible={showRatePrompt}
+        onRate={handleRate}
+        onDismiss={() => setShowRatePrompt(false)}
+        autoHideMs={14000}
+        title="Rate your order?"
+        subtitle="Leave a star rating or feedback — you can dismiss this anytime"
+      />
     </SafeAreaView>
   );
 };

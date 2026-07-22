@@ -35,9 +35,13 @@ function SearchableSelectDropdown({
   const [search, setSearch] = useState("");
 
   const query = search.trim().toLowerCase();
-  const filtered = query
-    ? options.filter((opt) => opt.toLowerCase().includes(query))
-    : options;
+  // When remote search fills options, show them as-is; otherwise filter locally
+  const filtered =
+    onSearchChange && search.trim().length >= 2
+      ? options
+      : query
+        ? options.filter((opt) => opt.toLowerCase().includes(query))
+        : options;
 
   const toggleOpen = () => {
     setOpen((prev) => {
@@ -155,6 +159,7 @@ export default function DeliveryLocationModal({ visible, onClose }) {
   });
   const [hasPin, setHasPin] = useState(false);
   const [areaOptions, setAreaOptions] = useState([]);
+  const [placeLookup, setPlaceLookup] = useState(() => new Map());
   const [loadingAreas, setLoadingAreas] = useState(false);
   const searchTimer = useRef(null);
 
@@ -179,14 +184,18 @@ export default function DeliveryLocationModal({ visible, onClose }) {
   const handleAreaSearch = (query) => {
     if (searchTimer.current) clearTimeout(searchTimer.current);
     if (!query || query.trim().length < 2) {
-      getDynamicAreasForRegion(regionId).then(setAreaOptions);
+      getDynamicAreasForRegion(regionId).then((areas) => {
+        setAreaOptions(areas);
+        setPlaceLookup(new Map());
+      });
       return;
     }
     searchTimer.current = setTimeout(async () => {
       setLoadingAreas(true);
       try {
-        const areas = await searchAreasInRegion(regionId, query);
-        setAreaOptions(areas);
+        const { labels, places } = await searchAreasInRegion(regionId, query);
+        setAreaOptions(labels);
+        setPlaceLookup(places || new Map());
       } finally {
         setLoadingAreas(false);
       }
@@ -195,9 +204,17 @@ export default function DeliveryLocationModal({ visible, onClose }) {
 
   const handleAreaSelect = async (selectedArea) => {
     setArea(selectedArea);
+    const known = placeLookup.get(selectedArea);
+    if (known?.latitude && known?.longitude) {
+      setPin({ latitude: known.latitude, longitude: known.longitude });
+      setHasPin(true);
+      if (known.street) setStreet(known.street);
+      if (known.displayName) setDetails(known.displayName);
+      return;
+    }
     try {
       const results = await searchAddresses(
-        `${selectedArea}, ${activeRegion.city}`,
+        `${selectedArea}, ${activeRegion.city}, Pakistan`,
         activeRegion.bbox,
         1
       );
@@ -207,6 +224,8 @@ export default function DeliveryLocationModal({ visible, onClose }) {
           longitude: results[0].longitude,
         });
         setHasPin(true);
+        if (results[0].street) setStreet(results[0].street);
+        if (results[0].displayName) setDetails(results[0].displayName);
       }
     } catch {
       /* keep current pin */

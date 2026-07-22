@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { View, Text, TouchableOpacity, ScrollView, ActivityIndicator, Alert, TextInput, Image } from "react-native";
+import { View, Text, TouchableOpacity, ScrollView, ActivityIndicator, Alert, TextInput, Image, Linking } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter, useLocalSearchParams } from "expo-router";
@@ -7,6 +7,9 @@ import { doc, getDoc, collection, addDoc, serverTimestamp, query, where, getDocs
 import { db } from "../../config/firebaseConfig";
 import ScreenHeader from "../../components/common/ScreenHeader";
 import { useCart } from "../../store/cartContext";
+
+const GOOGLE_REVIEW_URL =
+  "https://www.google.com/maps/search/?api=1&query=House+of+Chilli+Islamabad&hl=en";
 
 export default function Receipt() {
   const router = useRouter();
@@ -55,6 +58,14 @@ export default function Receipt() {
     }
   };
 
+  const openGoogleReview = async () => {
+    try {
+      await Linking.openURL(GOOGLE_REVIEW_URL);
+    } catch {
+      Alert.alert("Unable to open", "Could not open Google Maps. Please try again.");
+    }
+  };
+
   const handleSubmitReview = async () => {
     if (rating === 0) {
       Alert.alert("Rating Required", "Please select a star rating first.");
@@ -65,19 +76,33 @@ export default function Receipt() {
     try {
       await addDoc(collection(db, "reviews"), {
         orderId: order.id,
-        userId: order.userId,
-        email: order.email,
-        restaurantId: order.restaurantId || "unknown",
-        restaurantName: order.restaurantName || "Unknown Restaurant",
+        userId: order.userId || "",
+        email: order.email || "",
+        restaurantId: order.restaurantId || "house-of-chilli",
+        restaurantName: order.restaurantName || "House of Chilli",
         rating: rating,
-        comment: reviewText,
-        createdAt: serverTimestamp()
+        comment: reviewText.trim(),
+        createdAt: serverTimestamp(),
       });
       setHasReviewed(true);
-      Alert.alert("Thank you!", "Your review has been submitted successfully.");
+      Alert.alert(
+        "Thank you!",
+        "Your review was submitted. Would you also like to rate us on Google?",
+        [
+          { text: "Not now", style: "cancel" },
+          { text: "Rate on Google", onPress: openGoogleReview },
+        ]
+      );
     } catch (error) {
       console.error(error);
-      Alert.alert("Error", "Could not submit review. Please try again.");
+      Alert.alert(
+        "Could not save review",
+        "You can still rate us on Google Maps.",
+        [
+          { text: "Cancel", style: "cancel" },
+          { text: "Open Google", onPress: openGoogleReview },
+        ]
+      );
     } finally {
       setSubmittingReview(false);
     }
@@ -226,13 +251,33 @@ export default function Receipt() {
                   <Text className="text-white font-bold text-lg">Submit Review</Text>
                 )}
               </TouchableOpacity>
+              <TouchableOpacity
+                onPress={openGoogleReview}
+                className="mt-3 py-3 items-center flex-row justify-center"
+              >
+                <Ionicons name="logo-google" size={18} color="#CF2526" />
+                <Text className="text-[#CF2526] font-semibold ml-2">
+                  Rate on Google instead
+                </Text>
+              </TouchableOpacity>
             </View>
           ) : (
-            reviewText.length > 0 && (
-              <View className="bg-gray-50 p-4 rounded-xl w-full mt-4 border border-gray-100">
-                <Text className="text-gray-700 italic">"{reviewText}"</Text>
-              </View>
-            )
+            <>
+              {reviewText.length > 0 && (
+                <View className="bg-gray-50 p-4 rounded-xl w-full mt-4 border border-gray-100">
+                  <Text className="text-gray-700 italic">"{reviewText}"</Text>
+                </View>
+              )}
+              <TouchableOpacity
+                onPress={openGoogleReview}
+                className="mt-4 py-3 items-center flex-row justify-center"
+              >
+                <Ionicons name="logo-google" size={18} color="#CF2526" />
+                <Text className="text-[#CF2526] font-semibold ml-2">
+                  Also rate on Google
+                </Text>
+              </TouchableOpacity>
+            </>
           )}
         </View>
 

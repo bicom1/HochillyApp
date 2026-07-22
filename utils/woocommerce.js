@@ -37,11 +37,43 @@ function createClient() {
   return axios.create({
     baseURL: baseUrl,
     timeout: 45000,
+    headers: {
+      "Cache-Control": "no-cache, no-store",
+      Pragma: "no-cache",
+    },
     auth:
       consumerKey && consumerSecret
         ? { username: consumerKey, password: consumerSecret }
         : undefined,
   });
+}
+
+/** Read the active selling price from a WooCommerce product or variation */
+export function parseProductPrice(product) {
+  if (!product) return null;
+
+  const price = product.price;
+  if (price !== undefined && price !== null && String(price).trim() !== "") {
+    const parsed = parseFloat(String(price));
+    if (!Number.isNaN(parsed)) return parsed;
+  }
+
+  if (product.on_sale && product.sale_price) {
+    const sale = parseFloat(String(product.sale_price));
+    if (!Number.isNaN(sale)) return sale;
+  }
+
+  if (product.regular_price) {
+    const regular = parseFloat(String(product.regular_price));
+    if (!Number.isNaN(regular)) return regular;
+  }
+
+  if (product.type === "variable") return null;
+  return 0;
+}
+
+function parsePrice(product) {
+  return parseProductPrice(product);
 }
 
 export function mapWooCategoryToAppCategory(wooCategories = []) {
@@ -100,15 +132,6 @@ export function mapWooCategoryToAppCategory(wooCategories = []) {
   return "all";
 }
 
-function parsePrice(product) {
-  const p = product?.price;
-  if (p && String(p).trim() !== "") return parseFloat(String(p)) || 0;
-  if (product?.type === "variable" && product?.variations?.length) {
-    return null;
-  }
-  return 0;
-}
-
 function stripHtml(html) {
   if (!html || typeof html !== "string") return "";
   return html
@@ -117,14 +140,24 @@ function stripHtml(html) {
     .trim();
 }
 
+/** Append version query so updated WooCommerce images refresh in the app */
+function withCacheBust(url, version) {
+  if (!url || !version) return url;
+  const sep = url.includes("?") ? "&" : "?";
+  return `${url}${sep}v=${encodeURIComponent(String(version))}`;
+}
+
 export function wooProductToMenuItem(product, imageFallback) {
   const cats = product.categories || [];
   const category = mapWooCategoryToAppCategory(cats);
-  const images = (product.images || []).map((img) => img?.src).filter(Boolean);
+  const cacheVersion =
+    product.date_modified_gmt ||
+    product.date_modified ||
+    product.modified ||
+    product.id;
+  const rawImages = (product.images || []).map((img) => img?.src).filter(Boolean);
+  const images = rawImages.map((uri) => withCacheBust(uri, cacheVersion));
   let price = parsePrice(product);
-  if (!price && product.regular_price) {
-    price = parseFloat(String(product.regular_price)) || 0;
-  }
   const img0 = images[0] || null;
 
   return {
@@ -148,6 +181,7 @@ export function wooProductToMenuItem(product, imageFallback) {
     stock_status: product.stock_status,
     type: product.type,
     permalink: product.permalink,
+    dateModified: cacheVersion,
     available: product.stock_status !== "outofstock",
   };
 }
@@ -163,7 +197,7 @@ export async function fetchWooProducts({ perPage = 100, page = 1 } = {}) {
   }
   try {
     const { data, headers } = await client.get("/products", {
-      params: { per_page: perPage, page, status: "publish" },
+      params: { per_page: perPage, page, status: "publish", _t: Date.now() },
     });
     const totalPages = parseInt(
       headers?.["x-wp-totalpages"] || headers?.["X-WP-TotalPages"] || "1",
@@ -270,7 +304,9 @@ export async function fetchWooProduct(productId) {
     };
   }
   try {
-    const { data } = await client.get(`/products/${productId}`);
+    const { data } = await client.get(`/products/${productId}`, {
+      params: { _t: Date.now() },
+    });
     return { product: data, error: null };
   } catch (e) {
     console.warn("[WooCommerce] fetch product", e?.response?.data || e.message);
@@ -278,24 +314,36 @@ export async function fetchWooProduct(productId) {
   }
 }
 
-export async function fetchProductMinPriceIfVariable(productId) {
-  const { product } = await fetchWooProduct(productId);
+export async function fetchProductMinPriceIfVariable(productId, knownProduct = null) {
+  const product =
+    knownProduct ||
+    (await fetchWooProduct(productId)).product;
   if (!product || product.type !== "variable") return null;
   try {
     const client = createClient();
     const { data } = await client.get(`/products/${productId}/variations`, {
-      params: { per_page: 100 },
+      params: { per_page: 100, status: "publish", _t: Date.now() },
     });
     const list = Array.isArray(data) ? data : [];
     let min = Infinity;
     for (const v of list) {
-      const pr = parseFloat(v.price);
-      if (!Number.isNaN(pr) && pr < min) min = pr;
+      const pr = parseProductPrice(v);
+      if (pr != null && !Number.isNaN(pr) && pr < min) min = pr;
     }
     return min === Infinity ? null : min;
   } catch {
     return null;
   }
+}
+
+/** Always resolve the current selling price — re-fetches variations for variable products */
+export async function resolveLiveProductPrice(product) {
+  if (!product) return 0;
+  if (product.type === "variable") {
+    const min = await fetchProductMinPriceIfVariable(product.id, product);
+    return min ?? parseProductPrice(product) ?? 0;
+  }
+  return parseProductPrice(product) ?? 0;
 }
 
 export async function findCustomerByEmail(email) {

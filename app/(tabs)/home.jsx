@@ -28,6 +28,7 @@ import SlidingCategoryTabs from "../../components/menu/SlidingCategoryTabs";
 import WhatsNewBanner from "../../components/home/WhatsNewBanner";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { resolveItemImage } from "../../utils/menuImageResolver";
+import { itemMatchesSearch } from "../../utils/menuSearch";
 
 const getMenuCardImage = (item) => {
   if (item?.image) {
@@ -51,8 +52,6 @@ export default function Home() {
     refreshMenu,
   } = useMenu();
   const [selectedCategory, setSelectedCategory] = useState("all");
-  const [expandedCategories, setExpandedCategories] = useState({});
-  const [animationKey, setAnimationKey] = useState(0);
   const [searchQuery, setSearchQuery] = useState("");
   const [isSearchVisible, setIsSearchVisible] = useState(false);
 
@@ -62,25 +61,30 @@ export default function Home() {
     }, [refreshMenu])
   );
 
-  // Get filtered items based on category and search
+  // Filter items by category and/or search query
   const getFilteredItems = () => {
     let items = menuItemsData;
-    
-    if (selectedCategory !== 'all') {
-      items = items.filter(item => item.category === selectedCategory);
-    }
-    
+
     if (searchQuery.trim()) {
-      const query = searchQuery.toLowerCase().trim();
-      items = items.filter(item => 
-        item.name.toLowerCase().includes(query) ||
-        (item.description && item.description.toLowerCase().includes(query)) ||
-        (item.category && item.category.toLowerCase().includes(query))
+      return items.filter((item) =>
+        itemMatchesSearch(item, searchQuery, categories)
       );
     }
-    
+
+    if (selectedCategory === "featured") {
+      items = items.filter(
+        (item) => !item.category || !knownCategoryIds.has(item.category)
+      );
+    } else if (selectedCategory !== "all") {
+      items = items.filter((item) => item.category === selectedCategory);
+    }
+
     return items;
   };
+
+  const knownCategoryIds = new Set(
+    categories.filter((cat) => cat.id !== "all").map((cat) => cat.id)
+  );
 
   // Ordered category sections for "All" view (4 items preview per section)
   const getOrderedCategorySections = () => {
@@ -93,12 +97,8 @@ export default function Home() {
       );
 
       if (searchQuery.trim()) {
-        const query = searchQuery.toLowerCase().trim();
-        itemsInCategory = itemsInCategory.filter(
-          (item) =>
-            item.name.toLowerCase().includes(query) ||
-            (item.description &&
-              item.description.toLowerCase().includes(query))
+        itemsInCategory = itemsInCategory.filter((item) =>
+          itemMatchesSearch(item, searchQuery, categories)
         );
       }
 
@@ -111,21 +111,37 @@ export default function Home() {
       }
     });
 
-    return sections;
-  };
+    let uncategorized = menuItemsData.filter(
+      (item) => !item.category || !knownCategoryIds.has(item.category)
+    );
 
-  const toggleCategoryExpand = (categoryId) => {
-    setExpandedCategories((prev) => ({
-      ...prev,
-      [categoryId]: !prev[categoryId],
-    }));
+    if (searchQuery.trim()) {
+      uncategorized = uncategorized.filter((item) =>
+        itemMatchesSearch(item, searchQuery, categories)
+      );
+    }
+
+    if (uncategorized.length > 0) {
+      sections.push({
+        id: "featured",
+        name: "Featured",
+        items: uncategorized,
+      });
+    }
+
+    return sections;
   };
 
   const handleCategoryChange = (categoryId) => {
     setSelectedCategory(categoryId);
-    setExpandedCategories({});
-    setAnimationKey((prev) => prev + 1);
   };
+
+  const openMenuItem = useCallback(
+    (item) => {
+      router.push(`/menu/${item.id}`);
+    },
+    [router]
+  );
 
   const handleSearchToggle = () => {
     setIsSearchVisible(!isSearchVisible);
@@ -134,24 +150,20 @@ export default function Home() {
     }
   };
 
-  // Clear search and auto-hide search bar
   const handleClearSearch = () => {
-    setSearchQuery('');
-    setIsSearchVisible(false); // Auto-hides search bar
+    setSearchQuery("");
   };
 
   // Render menu item card with professional styling
   const renderMenuItem = (item, index, cardWidth) => (
-    <Animatable.View
-      key={item.id}
-      animation="fadeInUp"
-      duration={500}
-      delay={index * 80}
+    <View
+      key={`${item.id}-${item.dateModified || item.price}`}
       style={{ width: cardWidth, marginBottom: 20 }}
     >
       <TouchableOpacity
-        onPress={() => router.push(`/menu/${item.id}`)}
+        onPress={() => openMenuItem(item)}
         activeOpacity={0.95}
+        delayPressIn={0}
         className="bg-white rounded-2xl overflow-hidden"
         style={{
           shadowColor: '#000',
@@ -186,7 +198,7 @@ export default function Home() {
                 className="text-center text-[14px] font-semibold text-[#D42129]"
                 style={{ fontFamily: Fonts.Poppins.SemiBold }}
               >
-                Rs. {item.price}
+                Rs. {Number(item.price || 0).toFixed(0)}
               </Text>
             </View>
           </View>
@@ -212,11 +224,9 @@ export default function Home() {
           {/* Order Button */}
           <TouchableOpacity
             className="bg-red-600 py-3 rounded-full"
-            onPress={(e) => {
-              e.stopPropagation();
-              router.push(`/menu/${item.id}`);
-            }}
+            onPress={() => openMenuItem(item)}
             activeOpacity={0.85}
+            delayPressIn={0}
             style={{
               shadowColor: '#D42129',
               shadowOffset: { width: 0, height: 4 },
@@ -237,8 +247,35 @@ export default function Home() {
           </TouchableOpacity>
         </View>
       </TouchableOpacity>
-    </Animatable.View>
+    </View>
   );
+
+  // Flat grid shown while searching across all menu items
+  const renderSearchResultsView = () => {
+    const cardWidth = (screenWidth - 56) / 2;
+    const filteredItems = getFilteredItems();
+
+    return (
+      <View key={`search-${searchQuery}`} className="px-6 mb-6">
+        <View className="flex-row flex-wrap justify-between">
+          {filteredItems.map((item, index) =>
+            renderMenuItem(item, index, cardWidth)
+          )}
+        </View>
+
+        {filteredItems.length === 0 && (
+          <View className="py-16 items-center">
+            <Text
+              className="text-gray-400 text-base text-center"
+              style={{ fontFamily: Fonts.Poppins.Medium }}
+            >
+              No items found matching your search
+            </Text>
+          </View>
+        )}
+      </View>
+    );
+  };
 
   // Render menu grid for specific category
   const renderCategoryMenuGrid = () => {
@@ -246,12 +283,7 @@ export default function Home() {
     const filteredItems = getFilteredItems();
 
     return (
-      <Animatable.View
-        key={`menu-grid-${animationKey}`}
-        animation="fadeIn"
-        duration={600}
-        className="px-6 mb-6"
-      >
+      <View key={`category-${selectedCategory}`} className="px-6 mb-6">
         <View className="flex-row flex-wrap justify-between">
           {filteredItems.map((item, index) => 
             renderMenuItem(item, index, cardWidth)
@@ -268,7 +300,7 @@ export default function Home() {
             </Text>
           </View>
         )}
-      </Animatable.View>
+      </View>
     );
   };
 
@@ -293,29 +325,21 @@ export default function Home() {
     }
 
     return (
-      <Animatable.View
-        key={`all-categories-${animationKey}`}
-        animation="fadeIn"
-        duration={600}
-        className="mb-6"
-      >
-        {sections.map((section, categoryIndex) => {
-          const isExpanded = !!expandedCategories[section.id];
-          const displayItems = isExpanded
-            ? section.items
-            : section.items.slice(0, 4);
+      <View className="mb-6">
+        {sections.map((section) => {
+          const displayItems = section.items.slice(0, 4);
           const hasMore = section.items.length > 4;
 
           return (
             <View key={section.id} className="mb-10">
-              <Animatable.View
-                animation="fadeIn"
-                duration={500}
-                delay={categoryIndex * 100}
-                className="px-6 mb-4"
-              >
+              <View className="px-6 mb-4">
                 <View className="flex-row items-end justify-between">
-                  <View className="flex-1 pr-3">
+                  <TouchableOpacity
+                    className="flex-1 pr-3"
+                    onPress={() => handleCategoryChange(section.id)}
+                    activeOpacity={0.7}
+                    delayPressIn={0}
+                  >
                     <Text
                       className="text-xl font-bold italic"
                       style={{
@@ -326,30 +350,29 @@ export default function Home() {
                       {section.name}
                     </Text>
                     <View className="mt-2 w-16 h-[3px] bg-[#D42129] rounded-full" />
-                  </View>
+                  </TouchableOpacity>
                   {hasMore && (
                     <TouchableOpacity
-                      onPress={() => toggleCategoryExpand(section.id)}
+                      onPress={() => handleCategoryChange(section.id)}
                       className="flex-row items-center px-3 py-1.5 rounded-full bg-[#FEE2E2]"
                       activeOpacity={0.8}
+                      delayPressIn={0}
                     >
                       <Text
                         className="text-[#CF2526] font-semibold text-sm mr-1"
                         style={{ fontFamily: Fonts.Poppins.SemiBold }}
                       >
-                        {isExpanded
-                          ? "Show less"
-                          : `See all (${section.items.length})`}
+                        {`See all (${section.items.length})`}
                       </Text>
                       <Ionicons
-                        name={isExpanded ? "chevron-up" : "chevron-forward"}
+                        name="chevron-forward"
                         size={16}
                         color="#CF2526"
                       />
                     </TouchableOpacity>
                   )}
                 </View>
-              </Animatable.View>
+              </View>
 
               <View className="px-6 flex-row flex-wrap justify-between">
                 {displayItems.map((item, index) =>
@@ -359,7 +382,7 @@ export default function Home() {
             </View>
           );
         })}
-      </Animatable.View>
+      </View>
     );
   };
 
@@ -500,7 +523,7 @@ export default function Home() {
                   <TextInput
                     value={searchQuery}
                     onChangeText={setSearchQuery}
-                    placeholder="Search menu items..."
+                    placeholder="Search menu or category..."
                     placeholderTextColor="#9CA3AF"
                     className="flex-1 text-gray-900"
                     style={{
@@ -616,6 +639,8 @@ export default function Home() {
       <View style={{ flex: 1, marginTop: -30 }}>
         <ScrollView 
           showsVerticalScrollIndicator={false}
+          nestedScrollEnabled
+          keyboardShouldPersistTaps="handled"
           contentContainerStyle={[
             Platform.OS === "android" && { paddingBottom: 80 },
             Platform.OS === "ios" && { paddingBottom: 40 },
@@ -675,17 +700,20 @@ export default function Home() {
               </Animatable.View>
             )}
 
-            {selectedCategory === 'all' 
-              ? renderAllCategoriesView() 
-              : renderCategoryMenuGrid()
-            }
+            {searchQuery.trim() ? (
+              renderSearchResultsView()
+            ) : selectedCategory === "all" ? (
+              renderAllCategoriesView()
+            ) : (
+              renderCategoryMenuGrid()
+            )}
 
             <View className="h-[70px]" />
           </View>
         </ScrollView>
       </View>
 
-      {loading && (
+      {loading && menuItemsData.length === 0 && (
         <View className="absolute inset-0 bg-white/95 items-center justify-center">
           <ActivityIndicator size="large" color="#D42129" />
           <Text 

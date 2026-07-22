@@ -2,7 +2,14 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { onAuthStateChanged } from "firebase/auth";
 import { auth } from "../config/firebaseConfig";
 
-const SESSION_KEYS = ["userEmail", "userId", "userName", "userPhone", "userProfileImage"];
+const SESSION_KEYS = [
+  "userEmail",
+  "userId",
+  "userName",
+  "userPhone",
+  "userProfileImage",
+  "userRole",
+];
 
 export const normalizeEmail = (email) => email?.trim().toLowerCase() || "";
 

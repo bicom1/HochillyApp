@@ -195,7 +195,7 @@ const fetchRoute = async (origin, dest) => {
 const reverseGeocode = async ({ latitude, longitude }) => {
   try {
     const r = await fetch(
-      `https://maps.googleapis.com/maps/api/geocode/json?latlng=${latitude},${longitude}&key=${GOOGLE_MAPS_API_KEY}`
+      `https://maps.googleapis.com/maps/api/geocode/json?latlng=${latitude},${longitude}&language=en&key=${GOOGLE_MAPS_API_KEY}`
     );
     const d = await r.json();
     if (d.results?.length > 0) return d.results[0].formatted_address;
@@ -899,7 +899,15 @@ const DeliveryTracker = () => {
       {/* FLOATING CTA */}
       <View style={[st.ctaBar, { paddingBottom: Math.max(insets.bottom, Platform.OS === "ios" ? 24 : 16) }]}>
         {isDelivered && (
-          <TouchableOpacity style={[st.ctaBtn, { backgroundColor: C.brand }]}>
+          <TouchableOpacity
+            style={[st.ctaBtn, { backgroundColor: C.brand }]}
+            onPress={() =>
+              router.push({
+                pathname: "/settings/receipt",
+                params: { orderId: String(resolvedOrderId) },
+              })
+            }
+          >
             <Ionicons name="star" size={18} color={C.white} />
             <Text style={st.ctaBtnTxt}>Rate Your Order</Text>
           </TouchableOpacity>

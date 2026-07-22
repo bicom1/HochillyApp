@@ -7,6 +7,8 @@ import {
   Alert,
   ActivityIndicator,
   Image,
+  Linking,
+  Platform,
 } from "react-native";
 import React, { useState, useEffect } from "react";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -20,6 +22,24 @@ import { useFocusEffect } from "@react-navigation/native";
 import { useCart } from "../../store/cartContext";
 import { useToast } from "../../store/toastContext";
 import { isAdminRole } from "../../utils/authRouting";
+
+const GOOGLE_REVIEW_URL =
+  "https://www.google.com/maps/search/?api=1&query=House+of+Chilli+Islamabad&hl=en";
+
+const PLAY_STORE_URL =
+  "https://play.google.com/store/apps/details?id=com.houseofchilly.app";
+
+const openRateApp = async () => {
+  try {
+    if (Platform.OS === "android") {
+      await Linking.openURL(PLAY_STORE_URL);
+      return;
+    }
+    await Linking.openURL(GOOGLE_REVIEW_URL);
+  } catch {
+    await Linking.openURL(GOOGLE_REVIEW_URL);
+  }
+};
 
 const Settings = () => {
   const router = useRouter();
@@ -47,6 +67,15 @@ const Settings = () => {
 
   const loadUserData = async () => {
     try {
+      const isGuest = (await AsyncStorage.getItem("isGuest")) === "true";
+      if (isGuest) {
+        setUserEmail(null);
+        setUserName("");
+        setProfileImage(null);
+        setUserRole("customer");
+        return;
+      }
+
       const email = await AsyncStorage.getItem("userEmail");
       const name = await AsyncStorage.getItem("userName");
       const savedImage = await AsyncStorage.getItem("userProfileImage");
@@ -122,6 +151,8 @@ const Settings = () => {
   const SettingItem = ({ icon, title, subtitle, onPress, rightElement, iconColor }) => (
     <TouchableOpacity
       onPress={onPress}
+      disabled={!onPress}
+      activeOpacity={onPress ? 0.7 : 1}
       className="flex-row items-center justify-between bg-white rounded-xl p-4 mb-3 mx-4 shadow-sm"
       style={{
         shadowColor: "#000",
@@ -144,7 +175,29 @@ const Settings = () => {
     </TouchableOpacity>
   );
 
-  if (!userEmail) return null;
+  if (!userEmail) {
+    return (
+      <SafeAreaView className="flex-1 bg-[#F5F5F5] justify-center items-center px-8">
+        <Ionicons name="person-outline" size={56} color="#CF2526" />
+        <Text className="text-xl font-bold text-gray-900 mt-4">Guest</Text>
+        <Text className="text-sm text-gray-500 text-center mt-2 mb-6">
+          Sign in to manage your profile, addresses, and settings.
+        </Text>
+        <TouchableOpacity
+          onPress={() => router.push("/(auth)/signin")}
+          className="bg-[#CF2526] px-8 py-3 rounded-xl w-full"
+        >
+          <Text className="text-white font-bold text-center">Sign In</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          onPress={() => router.push("/(auth)/signup")}
+          className="mt-3 py-3 w-full"
+        >
+          <Text className="text-[#CF2526] font-semibold text-center">Create Account</Text>
+        </TouchableOpacity>
+      </SafeAreaView>
+    );
+  }
 
   return (
     <SafeAreaView className="flex-1 bg-[#F5F5F5]">
@@ -258,11 +311,67 @@ const Settings = () => {
         />
 
         <SettingItem
+          icon="notifications-outline"
+          iconColor="#CF2526"
+          title="Push notifications"
+          subtitle="Order status and delivery alerts"
+          rightElement={
+            <Switch
+              value={notificationsEnabled}
+              onValueChange={async (v) => {
+                setNotificationsEnabled(v);
+                await AsyncStorage.setItem(
+                  "notificationsEnabled",
+                  v ? "true" : "false"
+                );
+              }}
+              trackColor={{ false: "#D1D5DB", true: "#FCA5A5" }}
+              thumbColor={notificationsEnabled ? "#CF2526" : "#f4f3f4"}
+            />
+          }
+        />
+
+        <SettingItem
+          icon="mail-outline"
+          iconColor="#CF2526"
+          title="Email notifications"
+          subtitle="Profile updates and account emails"
+          rightElement={
+            <Switch
+              value={emailUpdates}
+              onValueChange={async (v) => {
+                setEmailUpdates(v);
+                await AsyncStorage.setItem("emailUpdates", v ? "true" : "false");
+                if (v && userEmail) {
+                  try {
+                    const { sendProfileNotification } = await import(
+                      "../../utils/forgotPasswordApi"
+                    );
+                    await sendProfileNotification({
+                      email: userEmail,
+                      name: userName,
+                      type: "email_enabled",
+                    });
+                    showSuccess("Email notifications enabled. Check your inbox.");
+                  } catch {
+                    showInfo("Preference saved. Email service may be offline.");
+                  }
+                } else {
+                  showInfo("Email notifications turned off");
+                }
+              }}
+              trackColor={{ false: "#D1D5DB", true: "#FCA5A5" }}
+              thumbColor={emailUpdates ? "#CF2526" : "#f4f3f4"}
+            />
+          }
+        />
+
+        <SettingItem
           icon="star-outline"
            iconColor="#CF2526"  
           title="Rate App"
           subtitle="Rate us on the app store & playstore"
-          onPress={() => Alert.alert("Rate App", "Thank you for using House of Chilly!")}
+          onPress={openRateApp}
           rightElement={<Ionicons name="chevron-forward" size={20} color="#000" />}
         />
 

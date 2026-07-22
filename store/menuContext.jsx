@@ -6,17 +6,19 @@ import React, {
   useMemo,
   useState,
 } from "react";
+import { AppState } from "react-native";
 import { menuItems as localMenuItems } from "../config/menuItems";
 import { categoriesWithProducts, MENU_CATEGORIES } from "../config/menuCategories";
 import {
   fetchAllWooProducts,
-  fetchProductMinPriceIfVariable,
   fetchWooProduct,
   isWooConfigured,
+  resolveLiveProductPrice,
   wooProductToMenuItem,
 } from "../utils/woocommerce";
 
 const logoFallback = require("../assets/images/logo.png");
+const PRICE_REFRESH_MS = 60_000;
 
 const MenuContext = createContext(null);
 
@@ -29,23 +31,22 @@ export const useMenu = () => {
 async function mapWooProducts(products) {
   const mapped = await Promise.all(
     products.map(async (product) => {
-      let item = wooProductToMenuItem(product, logoFallback);
-      if (product.type === "variable" && (!item.price || item.price === 0)) {
-        const min = await fetchProductMinPriceIfVariable(product.id);
-        if (min) item = { ...item, price: min };
-      }
-      return item;
+      const livePrice = await resolveLiveProductPrice(product);
+      const item = wooProductToMenuItem(product, logoFallback);
+      return { ...item, price: livePrice };
     })
   );
   return mapped.filter((i) => i.available !== false);
 }
 
 export function MenuProvider({ children }) {
-  const [items, setItems] = useState(localMenuItems);
+  const [items, setItems] = useState(() =>
+    isWooConfigured() ? [] : localMenuItems
+  );
   const [categories, setCategories] = useState(MENU_CATEGORIES);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [source, setSource] = useState("local");
+  const [source, setSource] = useState(isWooConfigured() ? "woocommerce" : "local");
   const [error, setError] = useState(null);
 
   const applyMenu = useCallback((menuItems, menuSource) => {
@@ -62,15 +63,14 @@ export function MenuProvider({ children }) {
     try {
       if (isWooConfigured()) {
         const { products, error: wooError } = await fetchAllWooProducts();
-        if (!wooError && products.length > 0) {
+        if (!wooError) {
           const mapped = await mapWooProducts(products);
           applyMenu(mapped, "woocommerce");
           return mapped;
         }
-        if (wooError) {
-          setError(wooError.message || "WooCommerce sync failed");
-          console.warn("[Menu] WooCommerce:", wooError.message);
-        }
+        setError(wooError.message || "WooCommerce sync failed");
+        console.warn("[Menu] WooCommerce:", wooError.message);
+        return;
       }
       applyMenu(localMenuItems, "local");
       return localMenuItems;
@@ -84,28 +84,63 @@ export function MenuProvider({ children }) {
     refreshMenu();
   }, [refreshMenu]);
 
+  // Re-fetch prices while the app is open and when returning from background
+  useEffect(() => {
+    const interval = setInterval(() => {
+      if (AppState.currentState === "active") {
+        refreshMenu(true);
+      }
+    }, PRICE_REFRESH_MS);
+
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "active") {
+        refreshMenu(true);
+      }
+    });
+
+    return () => {
+      clearInterval(interval);
+      subscription.remove();
+    };
+  }, [refreshMenu]);
+
   const getItemById = useCallback(
     (id) => items.find((item) => String(item.id) === String(id)),
     [items]
   );
 
+  const getLivePrice = useCallback(
+    (id) => {
+      const item = getItemById(id);
+      const price = parseFloat(item?.price);
+      return Number.isNaN(price) ? 0 : price;
+    },
+    [getItemById]
+  );
+
   const fetchItemById = useCallback(
-    async (id) => {
-      const cached = getItemById(id);
-      if (cached) return cached;
+    async (id, { force = false } = {}) => {
+      if (!force) {
+        const cached = getItemById(id);
+        if (cached) return cached;
+      }
 
       if (!isWooConfigured()) {
         return localMenuItems.find((item) => String(item.id) === String(id)) || null;
       }
 
       const { product, error: fetchError } = await fetchWooProduct(id);
-      if (!product || fetchError) return null;
-
-      let item = wooProductToMenuItem(product, logoFallback);
-      if (product.type === "variable" && (!item.price || item.price === 0)) {
-        const min = await fetchProductMinPriceIfVariable(product.id);
-        if (min) item = { ...item, price: min };
+      if (!product || fetchError) {
+        if (fetchError?.response?.status === 404) {
+          setItems((prev) =>
+            prev.filter((p) => String(p.id) !== String(id))
+          );
+        }
+        return null;
       }
+
+      const livePrice = await resolveLiveProductPrice(product);
+      const item = { ...wooProductToMenuItem(product, logoFallback), price: livePrice };
 
       setItems((prev) => {
         const exists = prev.some((p) => String(p.id) === String(item.id));
@@ -130,6 +165,7 @@ export function MenuProvider({ children }) {
       error,
       refreshMenu,
       getItemById,
+      getLivePrice,
       fetchItemById,
       isWooEnabled: isWooConfigured(),
     }),
@@ -142,6 +178,7 @@ export function MenuProvider({ children }) {
       error,
       refreshMenu,
       getItemById,
+      getLivePrice,
       fetchItemById,
     ]
   );

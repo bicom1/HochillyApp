@@ -208,17 +208,20 @@
 // export default Signup;
 import React, { useState } from "react";
 import {
-  ScrollView,
   View,
   Text,
   TextInput,
   TouchableOpacity,
+  TouchableWithoutFeedback,
+  Keyboard,
   Image,
   StatusBar,
   StyleSheet,
   ActivityIndicator,
+  Platform,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { KeyboardAwareScrollView } from "react-native-keyboard-aware-scroll-view";
 import { useToast } from "../../store/toastContext";
 import { Formik } from "formik";
 import Ionicons from "@expo/vector-icons/Ionicons";
@@ -230,14 +233,21 @@ import { saveUserProfile } from "../../utils/userService";
 import { SIGNUP_ROLES } from "../../utils/authRouting";
 
 import { Fonts } from "../../constants/Typography";
+import { normalizePhoneNumber } from "../../utils/phoneUtils";
+import PhoneCountryInput from "../../components/common/PhoneCountryInput";
 import logo from "../../assets/images/logo.png";
 import validationSchema from "../../utils/signupSchema";
+import { sendProfileNotification } from "../../utils/forgotPasswordApi";
 
 const Signup = () => {
   const router = useRouter();
   const { showSuccess, showError } = useToast();
   const [showPassword, setShowPassword] = useState(false);
   const [accountRole, setAccountRole] = useState("customer");
+  const [roleOpen, setRoleOpen] = useState(false);
+
+  const selectedRole =
+    SIGNUP_ROLES.find((r) => r.id === accountRole) || SIGNUP_ROLES[0];
 
   const handleSignup = async (values) => {
     try {
@@ -258,7 +268,7 @@ const Signup = () => {
       await saveUserProfile(user.uid, {
         email: values.email,
         fullName: values.name,
-        phoneNumber: values.phoneNumber,
+        phoneNumber: normalizePhoneNumber(values.phoneNumber),
         role: firestoreRole,
         authProvider: "email",
       });
@@ -266,9 +276,19 @@ const Signup = () => {
       await AsyncStorage.setItem("userId", user.uid);
       await AsyncStorage.setItem("userEmail", values.email);
       await AsyncStorage.setItem("userName", values.name);
-      await AsyncStorage.setItem("userPhone", values.phoneNumber);
+      await AsyncStorage.setItem(
+        "userPhone",
+        normalizePhoneNumber(values.phoneNumber)
+      );
       await AsyncStorage.setItem("userRole", firestoreRole);
       await AsyncStorage.removeItem("isGuest");
+
+      // Profile email notification (welcome) — best effort
+      sendProfileNotification({
+        email: values.email,
+        name: values.name,
+        type: "welcome",
+      }).catch(() => {});
 
       showSuccess("Account created! Please sign in.");
       router.replace("/signin");
@@ -286,146 +306,200 @@ const Signup = () => {
   return (
     <SafeAreaView style={signupStyles.safe}>
       <StatusBar barStyle="dark-content" backgroundColor="#FFFFFF" />
-      <ScrollView
-        contentContainerStyle={{ flexGrow: 1 }}
-        showsVerticalScrollIndicator={false}
-        keyboardShouldPersistTaps="handled"
-      >
-        <View style={signupStyles.container}>
-          <Image source={logo} style={signupStyles.logo} resizeMode="contain" />
-          <Text style={signupStyles.title}>Create account</Text>
-          <Text style={signupStyles.subtitle}>Sign up to start ordering or delivering.</Text>
+      <TouchableWithoutFeedback onPress={Keyboard.dismiss} accessible={false}>
+        <KeyboardAwareScrollView
+          contentContainerStyle={{ flexGrow: 1 }}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          enableOnAndroid={true}
+          enableAutomaticScroll={true}
+          extraScrollHeight={Platform.OS === "ios" ? 20 : 80}
+          keyboardOpeningTime={0}
+        >
+          <View style={signupStyles.container}>
+            <Image source={logo} style={signupStyles.logo} resizeMode="contain" />
+            <Text style={signupStyles.title}>Create account</Text>
+            <Text style={signupStyles.subtitle}>Sign up to start ordering or delivering.</Text>
 
-          <Formik
-            initialValues={{ name: "", phoneNumber: "", email: "", password: "" }}
-            validationSchema={validationSchema}
-            onSubmit={handleSignup}
-          >
-            {({ handleChange, handleBlur, handleSubmit, values, errors, touched, isSubmitting }) => (
-              <View style={{ width: "100%" }}>
-                <Text style={signupStyles.sectionLabel}>Account type</Text>
-                <View style={signupStyles.rolePills}>
-                  {SIGNUP_ROLES.map((r) => {
-                    const selected = accountRole === r.id;
-                    return (
-                      <TouchableOpacity
-                        key={r.id}
-                        onPress={() => setAccountRole(r.id)}
-                        style={[signupStyles.rolePill, selected && signupStyles.rolePillActive]}
-                        activeOpacity={0.88}
-                      >
-                        <Ionicons name={r.icon} size={16} color={selected ? "#fff" : "#6B7280"} />
-                        <Text style={[signupStyles.rolePillText, selected && signupStyles.rolePillTextActive]}>
-                          {r.label}
+            <Formik
+              initialValues={{ name: "", phoneNumber: "", email: "", password: "" }}
+              validationSchema={validationSchema}
+              onSubmit={handleSignup}
+            >
+              {({ handleChange, handleBlur, handleSubmit, values, errors, touched, isSubmitting }) => (
+                <View style={{ width: "100%" }}>
+                  <Text style={signupStyles.sectionLabel}>Account type</Text>
+                  <TouchableOpacity
+                    style={signupStyles.dropdown}
+                    onPress={() => setRoleOpen((o) => !o)}
+                    activeOpacity={0.88}
+                  >
+                    <View style={signupStyles.dropdownLeft}>
+                      <View style={signupStyles.dropdownIconWrap}>
+                        <Ionicons name={selectedRole.icon} size={18} color="#CF2526" />
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <Text style={signupStyles.dropdownLabel}>{selectedRole.label}</Text>
+                        <Text style={signupStyles.dropdownDesc} numberOfLines={1}>
+                          {selectedRole.desc}
                         </Text>
-                      </TouchableOpacity>
-                    );
-                  })}
-                </View>
+                      </View>
+                    </View>
+                    <Ionicons
+                      name={roleOpen ? "chevron-up" : "chevron-down"}
+                      size={20}
+                      color="#6B7280"
+                    />
+                  </TouchableOpacity>
 
-                <Text style={signupStyles.label}>Name</Text>
-                <View style={signupStyles.inputRow}>
-                  <Ionicons name="person-outline" size={20} color="#6B7280" />
-                  <TextInput
-                    style={signupStyles.input}
-                    placeholder="Your name"
-                    placeholderTextColor="#9CA3AF"
-                    onChangeText={handleChange("name")}
-                    onBlur={handleBlur("name")}
-                    value={values.name}
-                    returnKeyType="next"
-                  />
-                </View>
-                {errors.name && touched.name ? (
-                  <Text style={signupStyles.errorText}>{errors.name}</Text>
-                ) : null}
+                  {roleOpen ? (
+                    <View style={signupStyles.dropdownMenu}>
+                      {SIGNUP_ROLES.map((r) => {
+                        const selected = accountRole === r.id;
+                        return (
+                          <TouchableOpacity
+                            key={r.id}
+                            style={[
+                              signupStyles.dropdownItem,
+                              selected && signupStyles.dropdownItemActive,
+                            ]}
+                            onPress={() => {
+                              setAccountRole(r.id);
+                              setRoleOpen(false);
+                            }}
+                            activeOpacity={0.85}
+                          >
+                            <View
+                              style={[
+                                signupStyles.dropdownIconWrap,
+                                selected && { backgroundColor: "#CF2526" },
+                              ]}
+                            >
+                              <Ionicons
+                                name={r.icon}
+                                size={18}
+                                color={selected ? "#fff" : "#CF2526"}
+                              />
+                            </View>
+                            <View style={{ flex: 1 }}>
+                              <Text
+                                style={[
+                                  signupStyles.dropdownLabel,
+                                  selected && { color: "#CF2526" },
+                                ]}
+                              >
+                                {r.label}
+                              </Text>
+                              <Text style={signupStyles.dropdownDesc}>{r.desc}</Text>
+                            </View>
+                            {selected ? (
+                              <Ionicons name="checkmark-circle" size={20} color="#CF2526" />
+                            ) : null}
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </View>
+                  ) : null}
 
-                <Text style={signupStyles.label}>Phone</Text>
-                <View style={signupStyles.inputRow}>
-                  <Ionicons name="call-outline" size={20} color="#6B7280" />
-                  <TextInput
-                    style={signupStyles.input}
-                    placeholder="03xx xxxxxxx"
-                    placeholderTextColor="#9CA3AF"
-                    keyboardType="phone-pad"
+                  <Text style={signupStyles.label}>Name</Text>
+                  <View style={signupStyles.inputRow}>
+                    <Ionicons name="person-outline" size={20} color="#6B7280" />
+                    <TextInput
+                      style={signupStyles.input}
+                      placeholder="Your name"
+                      placeholderTextColor="#9CA3AF"
+                      onChangeText={handleChange("name")}
+                      onBlur={handleBlur("name")}
+                      value={values.name}
+                      returnKeyType="next"
+                    />
+                  </View>
+                  {errors.name && touched.name ? (
+                    <Text style={signupStyles.errorText}>{errors.name}</Text>
+                  ) : null}
+
+                  <Text style={signupStyles.label}>Phone</Text>
+                  <PhoneCountryInput
+                    value={values.phoneNumber}
                     onChangeText={handleChange("phoneNumber")}
                     onBlur={handleBlur("phoneNumber")}
-                    value={values.phoneNumber}
-                    returnKeyType="next"
+                    error={
+                      errors.phoneNumber && touched.phoneNumber
+                        ? errors.phoneNumber
+                        : null
+                    }
+                    style={{ marginBottom: 8 }}
                   />
-                </View>
-                {errors.phoneNumber && touched.phoneNumber ? (
-                  <Text style={signupStyles.errorText}>{errors.phoneNumber}</Text>
-                ) : null}
 
-                <Text style={signupStyles.label}>Email</Text>
-                <View style={signupStyles.inputRow}>
-                  <Ionicons name="mail-outline" size={20} color="#6B7280" />
-                  <TextInput
-                    style={signupStyles.input}
-                    placeholder="you@example.com"
-                    placeholderTextColor="#9CA3AF"
-                    keyboardType="email-address"
-                    autoCapitalize="none"
-                    onChangeText={handleChange("email")}
-                    onBlur={handleBlur("email")}
-                    value={values.email}
-                    returnKeyType="next"
-                  />
-                </View>
-                {errors.email && touched.email ? (
-                  <Text style={signupStyles.errorText}>{errors.email}</Text>
-                ) : null}
+                  <Text style={signupStyles.label}>Email</Text>
+                  <View style={signupStyles.inputRow}>
+                    <Ionicons name="mail-outline" size={20} color="#6B7280" />
+                    <TextInput
+                      style={signupStyles.input}
+                      placeholder="you@example.com"
+                      placeholderTextColor="#9CA3AF"
+                      keyboardType="email-address"
+                      autoCapitalize="none"
+                      onChangeText={handleChange("email")}
+                      onBlur={handleBlur("email")}
+                      value={values.email}
+                      returnKeyType="next"
+                    />
+                  </View>
+                  {errors.email && touched.email ? (
+                    <Text style={signupStyles.errorText}>{errors.email}</Text>
+                  ) : null}
 
-                <Text style={signupStyles.label}>Password</Text>
-                <View style={signupStyles.inputRow}>
-                  <Ionicons name="lock-closed-outline" size={20} color="#6B7280" />
-                  <TextInput
-                    style={signupStyles.input}
-                    placeholder="Minimum 6 characters"
-                    placeholderTextColor="#9CA3AF"
-                    secureTextEntry={!showPassword}
-                    autoCapitalize="none"
-                    onChangeText={handleChange("password")}
-                    onBlur={handleBlur("password")}
-                    value={values.password}
-                    returnKeyType="done"
-                  />
-                  <TouchableOpacity onPress={() => setShowPassword(!showPassword)} style={{ padding: 6 }}>
-                    <Ionicons name={showPassword ? "eye-off" : "eye"} size={20} color="#6B7280" />
+                  <Text style={signupStyles.label}>Password</Text>
+                  <View style={signupStyles.inputRow}>
+                    <Ionicons name="lock-closed-outline" size={20} color="#6B7280" />
+                    <TextInput
+                      style={signupStyles.input}
+                      placeholder="Minimum 6 characters"
+                      placeholderTextColor="#9CA3AF"
+                      secureTextEntry={!showPassword}
+                      autoCapitalize="none"
+                      onChangeText={handleChange("password")}
+                      onBlur={handleBlur("password")}
+                      value={values.password}
+                      returnKeyType="done"
+                    />
+                    <TouchableOpacity onPress={() => setShowPassword(!showPassword)} style={{ padding: 6 }}>
+                      <Ionicons name={showPassword ? "eye-off" : "eye"} size={20} color="#6B7280" />
+                    </TouchableOpacity>
+                  </View>
+                  {errors.password && touched.password ? (
+                    <Text style={signupStyles.errorText}>{errors.password}</Text>
+                  ) : null}
+
+                  <TouchableOpacity
+                    onPress={handleSubmit}
+                    disabled={isSubmitting}
+                    style={[signupStyles.primaryBtn, isSubmitting && { opacity: 0.7 }]}
+                    activeOpacity={0.9}
+                  >
+                    {isSubmitting ? (
+                      <ActivityIndicator color="#fff" />
+                    ) : (
+                      <>
+                        <Text style={signupStyles.primaryBtnText}>Create account</Text>
+                        <Ionicons name="arrow-forward" size={18} color="#fff" />
+                      </>
+                    )}
                   </TouchableOpacity>
-                </View>
-                {errors.password && touched.password ? (
-                  <Text style={signupStyles.errorText}>{errors.password}</Text>
-                ) : null}
 
-                <TouchableOpacity
-                  onPress={handleSubmit}
-                  disabled={isSubmitting}
-                  style={[signupStyles.primaryBtn, isSubmitting && { opacity: 0.7 }]}
-                  activeOpacity={0.9}
-                >
-                  {isSubmitting ? (
-                    <ActivityIndicator color="#fff" />
-                  ) : (
-                    <>
-                      <Text style={signupStyles.primaryBtnText}>Create account</Text>
-                      <Ionicons name="arrow-forward" size={18} color="#fff" />
-                    </>
-                  )}
-                </TouchableOpacity>
-
-                <View style={signupStyles.footerRow}>
-                  <Text style={signupStyles.footerText}>Already have an account?</Text>
-                  <TouchableOpacity onPress={() => router.push("/signin")} activeOpacity={0.85}>
-                    <Text style={signupStyles.footerLink}> Sign in</Text>
-                  </TouchableOpacity>
+                  <View style={signupStyles.footerRow}>
+                    <Text style={signupStyles.footerText}>Already have an account?</Text>
+                    <TouchableOpacity onPress={() => router.push("/signin")} activeOpacity={0.85}>
+                      <Text style={signupStyles.footerLink}> Sign in</Text>
+                    </TouchableOpacity>
+                  </View>
                 </View>
-              </View>
-            )}
-          </Formik>
-        </View>
-      </ScrollView>
+              )}
+            </Formik>
+          </View>
+        </KeyboardAwareScrollView>
+      </TouchableWithoutFeedback>
     </SafeAreaView>
   );
 };
@@ -457,22 +531,59 @@ const signupStyles = StyleSheet.create({
     textTransform: "uppercase",
     letterSpacing: 0.6,
   },
-  rolePills: { flexDirection: "row", gap: 10, marginBottom: 18 },
-  rolePill: {
-    flex: 1,
+  dropdown: {
+    width: "100%",
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
     borderWidth: 1,
     borderColor: "#E5E7EB",
     backgroundColor: "#F9FAFB",
-    borderRadius: 999,
-    paddingVertical: 10,
-    flexDirection: "row",
+    borderRadius: 14,
+    paddingHorizontal: 12,
+    paddingVertical: 12,
+    marginBottom: 10,
+  },
+  dropdownLeft: { flexDirection: "row", alignItems: "center", flex: 1, gap: 10 },
+  dropdownIconWrap: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    backgroundColor: "#FEE2E2",
     alignItems: "center",
     justifyContent: "center",
-    gap: 8,
   },
-  rolePillActive: { backgroundColor: "#CF2526", borderColor: "#CF2526" },
-  rolePillText: { fontFamily: Fonts.Poppins.Medium, fontWeight: "800", fontSize: 12, color: "#6B7280" },
-  rolePillTextActive: { color: "#fff" },
+  dropdownLabel: {
+    fontFamily: Fonts.Poppins.Medium,
+    fontSize: 14,
+    fontWeight: "700",
+    color: "#111827",
+  },
+  dropdownDesc: {
+    fontFamily: Fonts.Poppins.Regular,
+    fontSize: 11,
+    color: "#6B7280",
+    marginTop: 2,
+  },
+  dropdownMenu: {
+    width: "100%",
+    borderWidth: 1,
+    borderColor: "#E5E7EB",
+    borderRadius: 14,
+    backgroundColor: "#FFFFFF",
+    marginBottom: 16,
+    overflow: "hidden",
+  },
+  dropdownItem: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: "#F3F4F6",
+  },
+  dropdownItemActive: { backgroundColor: "#FFF5F5" },
   label: { fontFamily: Fonts.Poppins.Regular, fontSize: 14, marginBottom: 6, fontWeight: "bold", color: "#111" },
   inputRow: {
     flexDirection: "row",
@@ -509,5 +620,3 @@ const signupStyles = StyleSheet.create({
 });
 
 export default Signup;
-
-

@@ -138,12 +138,13 @@
 //   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;
 // };
 
-import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { onAuthStateChanged } from 'firebase/auth';
 import { auth } from '../config/firebaseConfig';
 import { showToast } from '../utils/toastBridge';
 import { normalizeCartItem } from '../utils/cartHelpers';
+import { useMenu } from './menuContext';
 import { RESTAURANT_ID } from '../constants/restaurant';
 import {
   syncCartToDatabase,
@@ -159,6 +160,9 @@ import { orderItemsFromOrder } from '../utils/reorderHelpers';
 
 const CartContext = createContext();
 
+const pricesEqual = (a, b) =>
+  Math.abs((parseFloat(a) || 0) - (parseFloat(b) || 0)) < 0.01;
+
 export const useCart = () => {
   const context = useContext(CartContext);
   if (!context) {
@@ -173,6 +177,58 @@ export const CartProvider = ({ children }) => {
   const [isLoading, setIsLoading] = useState(true);
   const [lastPlacedOrder, setLastPlacedOrder] = useState(null);
   const skipNextSave = useRef(true);
+  const { items: menuItems, source: menuSource } = useMenu();
+  const menuSyncKey = useRef(null);
+
+  // Keep cart in sync with live WooCommerce menu (remove deleted, update prices/names/images)
+  useEffect(() => {
+    if (menuSource !== "woocommerce") return;
+
+    const syncKey = menuItems.length
+      ? menuItems
+          .map(
+            (item) =>
+              `${item.id}:${item.price}:${item.name}:${item.imageUrl || ""}`
+          )
+          .join("|")
+      : "empty-menu";
+    if (menuSyncKey.current === syncKey) return;
+    menuSyncKey.current = syncKey;
+
+    const menuById = new Map(menuItems.map((item) => [String(item.id), item]));
+
+    setCart((prevCart) => {
+      if (!prevCart.length) return prevCart;
+
+      const nextCart = prevCart
+        .map((cartItem) => {
+          if (cartItem.type && cartItem.type !== "menu") return cartItem;
+
+          const liveItem = menuById.get(String(cartItem.id));
+          if (!liveItem || liveItem.available === false) return null;
+
+          return normalizeCartItem({
+            ...cartItem,
+            name: liveItem.name,
+            price: liveItem.price,
+            image: liveItem.image,
+            imageUrl: liveItem.imageUrl,
+            wcProductId: liveItem.wcProductId ?? cartItem.wcProductId,
+          });
+        })
+        .filter(Boolean);
+
+      return nextCart.length === prevCart.length &&
+        nextCart.every(
+          (item, index) =>
+            item.id === prevCart[index]?.id &&
+            pricesEqual(item.price, prevCart[index]?.price) &&
+            item.name === prevCart[index]?.name
+        )
+        ? prevCart
+        : nextCart;
+    });
+  }, [menuItems, menuSource]);
 
   useEffect(() => {
     loadCart();
@@ -472,12 +528,29 @@ export const CartProvider = ({ children }) => {
     return true;
   };
 
+  const menuById = useMemo(
+    () => new Map(menuItems.map((item) => [String(item.id), item])),
+    [menuItems]
+  );
+
+  const getLiveCartItemPrice = useCallback(
+    (cartItem) => {
+      if (cartItem.type && cartItem.type !== "menu") {
+        return parseFloat(cartItem.price) || 0;
+      }
+      const live = menuById.get(String(cartItem.id));
+      const price = parseFloat(live?.price ?? cartItem.price);
+      return Number.isNaN(price) ? 0 : price;
+    },
+    [menuById]
+  );
+
   const getCartTotal = () => {
     try {
       return cart.reduce((total, item) => {
-        const price = parseFloat(item.price) || 0;
+        const price = getLiveCartItemPrice(item);
         const quantity = parseInt(item.quantity, 10) || 0;
-        return total + (price * quantity);
+        return total + price * quantity;
       }, 0);
     } catch (error) {
       console.error('Error calculating cart total:', error);
@@ -522,6 +595,7 @@ export const CartProvider = ({ children }) => {
     dismissPlacedOrder,
     reorderFromOrder,
     getCartTotal,
+    getLiveCartItemPrice,
     getCartItemCount,
     isItemInCart,
     getItemQuantity,

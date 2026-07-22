@@ -8,8 +8,9 @@ import {
   Alert,
   Dimensions,
 } from "react-native";
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import { useLocalSearchParams, useRouter } from "expo-router";
+import { useFocusEffect } from "@react-navigation/native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import * as Animatable from "react-native-animatable";
@@ -26,23 +27,33 @@ import logo from "../../assets/images/logo.png";
 
 const { width } = Dimensions.get("window");
 
+const normalizeMenuItem = (item) => {
+  if (!item) return null;
+  if (!item.images?.length && item.image) {
+    return { ...item, images: [item.image] };
+  }
+  return item;
+};
+
 export default function MenuDetail() {
   const { id } = useLocalSearchParams();
   const router = useRouter();
 
-  const [menuItem, setMenuItem] = useState(null);
+  const { addToCart, getCartItemCount, isItemInCart, getItemQuantity } = useCart();
+  const { fetchItemById, getItemById, items: menuItems, getLivePrice } = useMenu();
+
+  const [menuItem, setMenuItem] = useState(() =>
+    normalizeMenuItem(getItemById(id))
+  );
   const [quantity, setQuantity] = useState(1);
   const [cartVisible, setCartVisible] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => !getItemById(id));
   const [currentImageIndex, setCurrentImageIndex] = useState(0);
   const [selectedSides, setSelectedSides] = useState([]);
   const [isFavorite, setIsFavorite] = useState(false);
   const [addedSheet, setAddedSheet] = useState({ visible: false, name: "", qty: 1, total: 0 });
   const scrollRef = React.useRef(null);
   const sidesRef = React.useRef(null);
-
-  const { addToCart, getCartItemCount, isItemInCart, getItemQuantity } = useCart();
-  const { fetchItemById, getItemById } = useMenu();
 
   // Auto-scroll carousel for multiple images
   useEffect(() => {
@@ -57,9 +68,78 @@ export default function MenuDetail() {
     return () => clearInterval(interval);
   }, [menuItem]);
 
+  const refreshInBackground = useCallback(async () => {
+    if (!id) return;
+    const fresh = await fetchItemById(id, { force: true });
+    if (fresh) {
+      setMenuItem(normalizeMenuItem(fresh));
+    }
+  }, [id, fetchItemById]);
+
   useEffect(() => {
-    loadMenuItem();
-  }, [id]);
+    const cached = normalizeMenuItem(getItemById(id));
+    if (cached) {
+      setMenuItem(cached);
+      setLoading(false);
+      refreshInBackground();
+      return;
+    }
+
+    let cancelled = false;
+    (async () => {
+      setLoading(true);
+      try {
+        const foundItem = await fetchItemById(id, { force: true });
+        if (cancelled) return;
+
+        if (!foundItem) {
+          Alert.alert("Error", "Menu item not found", [
+            { text: "OK", onPress: () => router.back() },
+          ]);
+          return;
+        }
+
+        setMenuItem(normalizeMenuItem(foundItem));
+      } catch (error) {
+        if (!cancelled) {
+          console.error("Menu load error:", error);
+          Alert.alert("Error", "Failed to load menu item");
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [id, getItemById, fetchItemById, refreshInBackground, router]);
+  useEffect(() => {
+    const live = getItemById(id);
+    if (!live) return;
+    setMenuItem((prev) => {
+      if (!prev) return live;
+      return {
+        ...prev,
+        name: live.name,
+        price: live.price,
+        image: live.image,
+        images: live.images?.length ? live.images : prev.images,
+        description: live.description ?? prev.description,
+      };
+    });
+  }, [menuItems, id, getItemById]);
+
+  const displayPrice = menuItem
+    ? getLivePrice(menuItem.id) || parseFloat(menuItem.price) || 0
+    : 0;
+
+  useFocusEffect(
+    useCallback(() => {
+      if (!id || loading) return;
+      refreshInBackground();
+    }, [id, loading, refreshInBackground])
+  );
 
   useEffect(() => {
     if (menuItem) {
@@ -109,31 +189,6 @@ export default function MenuDetail() {
     }
   };
 
-  const loadMenuItem = async () => {
-    try {
-      setLoading(true);
-      let foundItem = getItemById(id) || (await fetchItemById(id));
-
-      if (!foundItem) {
-        Alert.alert("Error", "Menu item not found", [
-          { text: "OK", onPress: () => router.back() },
-        ]);
-        return;
-      }
-
-      if (!foundItem.images?.length && foundItem.image) {
-        foundItem = { ...foundItem, images: [foundItem.image] };
-      }
-
-      setMenuItem(foundItem);
-    } catch (error) {
-      console.error("Menu load error:", error);
-      Alert.alert("Error", "Failed to load menu item");
-    } finally {
-      setLoading(false);
-    }
-  };
-
   const increaseQuantity = () => setQuantity((prev) => prev + 1);
   const decreaseQuantity = () =>
     setQuantity((prev) => (prev > 1 ? prev - 1 : 1));
@@ -175,7 +230,8 @@ export default function MenuDetail() {
         menuItemId: menuItem.id,
         type: "menu",
         quantity,
-        totalPrice: menuItem.price * quantity,
+        price: displayPrice,
+        totalPrice: displayPrice * quantity,
       })
     );
 
@@ -193,7 +249,7 @@ export default function MenuDetail() {
       sidesTotal += sideItem.price;
     });
 
-    const lineTotal = menuItem.price * quantity + sidesTotal;
+    const lineTotal = displayPrice * quantity + sidesTotal;
     const label =
       selectedSides.length > 0
         ? `${menuItem.name} + ${selectedSides.length} side(s)`
@@ -210,7 +266,8 @@ export default function MenuDetail() {
         menuItemId: menuItem.id,
         type: "menu",
         quantity,
-        totalPrice: menuItem.price * quantity,
+        price: displayPrice,
+        totalPrice: displayPrice * quantity,
       })
     );
 
@@ -413,7 +470,7 @@ export default function MenuDetail() {
               className="text-[14px] font-semibold text-[#D42129] bg-[#D421291A] rounded-full px-3 py-[4px]"
               style={{ fontFamily: Fonts.Poppins.SemiBold }}
             >
-              Rs. {menuItem.price}
+              Rs. {displayPrice.toFixed(0)}
             </Text>
           </View>
 

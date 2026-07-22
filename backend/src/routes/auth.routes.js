@@ -12,5 +12,7 @@ router.post(
   validateResetToken,
   authController.resetPassword
 );
+router.post("/profile-notification", authController.sendProfileNotification);
+router.post("/order-notification", authController.sendOrderNotification);
 
 module.exports = router;

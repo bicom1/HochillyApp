@@ -14,6 +14,12 @@ function RootNavigator() {
   return (
     <Stack screenOptions={{ headerShown: false }}>
       <Stack.Screen name="index" />
+      {/* Splash screens temporarily disabled
+      <Stack.Screen
+        name="onboarding"
+        options={{ gestureEnabled: false, animation: "fade" }}
+      />
+      */}
       <Stack.Screen name="(tabs)" />
       <Stack.Screen name="restaurant/[restaurant]" />
       <Stack.Screen name="menu/[id]" />

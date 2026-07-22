@@ -53,24 +53,56 @@ export async function getDynamicAreasForRegion(regionId) {
   }
 }
 
+/**
+ * Search sectors / places in a region (English Nominatim + static list).
+ * Returns { labels: string[], places: Map<label, {lat,lng,street,area}> }
+ */
 export async function searchAreasInRegion(regionId, query) {
+  const staticAreas = getFlatAreasForRegion(regionId);
+
   if (!query?.trim() || query.trim().length < 2) {
-    return getDynamicAreasForRegion(regionId);
+    const labels = await getDynamicAreasForRegion(regionId);
+    return { labels, places: new Map() };
   }
 
   const region = getRegionById(regionId);
+  const q = query.trim().toLowerCase();
+  const localMatches = staticAreas.filter((a) => a.toLowerCase().includes(q));
+
   try {
     const results = await searchAddresses(
-      `${query.trim()} ${region.city}`,
+      `${query.trim()}, ${region.city}, Pakistan`,
       region.bbox,
       12
     );
-    const fromOsm = results.map((r) => r.displayName.split(",")[0].trim()).filter(Boolean);
-    return mergeAreas(getFlatAreasForRegion(regionId), fromOsm);
+
+    const places = new Map();
+    const fromOsm = [];
+
+    for (const r of results) {
+      const label =
+        r.area ||
+        r.street ||
+        r.displayName.split(",")[0].trim() ||
+        r.displayName;
+      if (!label) continue;
+      const short = label.length > 70 ? `${label.slice(0, 70)}…` : label;
+      fromOsm.push(short);
+      places.set(short, {
+        latitude: r.latitude,
+        longitude: r.longitude,
+        street: r.street || "",
+        area: r.area || short,
+        displayName: r.displayName,
+      });
+    }
+
+    return {
+      labels: mergeAreas(localMatches, fromOsm),
+      places,
+    };
   } catch {
-    const staticAreas = getFlatAreasForRegion(regionId);
-    const q = query.toLowerCase();
-    return staticAreas.filter((a) => a.toLowerCase().includes(q));
+    return { labels: localMatches, places: new Map() };
   }
 }
 

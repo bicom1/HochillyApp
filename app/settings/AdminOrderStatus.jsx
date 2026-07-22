@@ -70,7 +70,7 @@ const STATUS_FLOW = [
   {
     key: "out_for_delivery",
     label: "Out for Delivery",
-    icon: "bicycle-outline",
+    icon: "bicycle-outline",          
     description: "Rider picked up and heading to customer",
     color: "#A855F7",
     bgColor: "#FDF4FF",

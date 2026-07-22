@@ -14,6 +14,8 @@ import { useCart } from "../../store/cartContext";
 import { useToast } from "../../store/toastContext";
 import { getCartItemImage, getOrderItemImage } from "../../utils/cartHelpers";
 import ScreenHeader from "../../components/common/ScreenHeader";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { auth } from "../../config/firebaseConfig";
 
 const formatDateTime = (iso) => {
   if (!iso) return "";
@@ -50,6 +52,7 @@ export default function CartTab() {
     decrementQuantity,
     getCartItemCount,
     getCartTotal,
+    getLiveCartItemPrice,
     isLoading,
     lastPlacedOrder,
     dismissPlacedOrder,
@@ -71,11 +74,25 @@ export default function CartTab() {
     ]);
   };
 
-  const handleCheckout = () => {
+  const handleCheckout = async () => {
     if (cart.length === 0) {
       showError("Add items to cart first");
       return;
     }
+
+    const isGuest = (await AsyncStorage.getItem("isGuest")) === "true";
+    const userId = await AsyncStorage.getItem("userId");
+    const signedIn =
+      !!auth.currentUser || (userId && userId !== "guest" && !isGuest);
+
+    if (!signedIn || isGuest) {
+      showInfo(
+        "Please sign up or sign in first so you can place your order."
+      );
+      router.push("/(auth)/signin");
+      return;
+    }
+
     router.push("/checkout");
   };
 
@@ -89,7 +106,8 @@ export default function CartTab() {
   };
 
   const renderCartItem = (item) => {
-    const lineTotal = (parseFloat(item.price) || 0) * (item.quantity || 1);
+    const unitPrice = getLiveCartItemPrice(item);
+    const lineTotal = unitPrice * (item.quantity || 1);
 
     return (
       <View
@@ -113,7 +131,7 @@ export default function CartTab() {
             <Text className="text-gray-400 text-xs mt-0.5">{item.category}</Text>
           ) : null}
           <Text className="text-[#CF2526] font-semibold text-sm mt-1">
-            Rs. {Number(item.price).toFixed(0)} each
+            Rs. {unitPrice.toFixed(0)} each
           </Text>
           <Text className="text-gray-600 text-xs mt-0.5">
             Line total: Rs. {lineTotal.toFixed(0)}

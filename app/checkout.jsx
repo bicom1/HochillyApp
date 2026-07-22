@@ -576,7 +576,7 @@ import {
 
 const Checkout = () => {
   const router = useRouter();
-  const { getCartTotal, cart, clearCart, restaurantId, setPlacedOrderSnapshot } = useCart();
+  const { getCartTotal, getLiveCartItemPrice, cart, clearCart, restaurantId, setPlacedOrderSnapshot } = useCart();
   const {
     locations,
     orderType,
@@ -585,7 +585,7 @@ const Checkout = () => {
     PICKUP_ADDRESS,
     PICKUP_COORDS,
   } = useLocation();
-  const { showError, showSuccess } = useToast();
+  const { showError, showSuccess, showInfo } = useToast();
 
   const [selectedPayment, setSelectedPayment] = useState("");
 
@@ -623,6 +623,18 @@ const Checkout = () => {
   //  before navigating — this is what DeliveryTracker needs
   // ─────────────────────────────────────────────────────────────
   const handlePlaceOrder = async () => {
+    const isGuest = (await AsyncStorage.getItem("isGuest")) === "true";
+    const userId = await AsyncStorage.getItem("userId");
+    const signedIn = !!auth.currentUser || (userId && userId !== "guest" && !isGuest);
+
+    if (!signedIn || isGuest) {
+      showInfo(
+        "Please sign up or sign in first so you can place your order and track it."
+      );
+      router.push("/(auth)/signin");
+      return;
+    }
+
     if (orderType !== "pickup") {
       const selected = getSelectedForCheckout();
       if (!selected.address?.trim() || !locations.delivery?.area?.trim()) {
@@ -759,6 +771,7 @@ const Checkout = () => {
         );
       } else {
         showSuccess("Order placed successfully!");
+        showInfo("You can rate your order or leave feedback anytime from My Orders.");
       }
 
       router.push({
@@ -920,7 +933,9 @@ const Checkout = () => {
         <View className="bg-white rounded-2xl p-4 mb-6 border border-gray-100">
           <Text className="text-lg font-bold mb-4">Order Summary</Text>
 
-          {cart.map((item) => (
+          {cart.map((item) => {
+            const unitPrice = getLiveCartItemPrice(item);
+            return (
             <View
               key={`${item.id}_${item.type || "menu"}`}
               className="flex-row items-center py-3 border-b border-gray-100"
@@ -935,14 +950,15 @@ const Checkout = () => {
                   {item.name}
                 </Text>
                 <Text className="text-gray-500 text-xs mt-0.5">
-                  Qty {item.quantity} × Rs. {Number(item.price).toFixed(0)}
+                  Qty {item.quantity} × Rs. {unitPrice.toFixed(0)}
                 </Text>
               </View>
               <Text className="font-bold text-[#CF2526]">
-                Rs. {(Number(item.price) * item.quantity).toFixed(0)}
+                Rs. {(unitPrice * item.quantity).toFixed(0)}
               </Text>
             </View>
-          ))}
+          );
+          })}
 
           <View className="flex-row justify-between items-center py-3 border-b border-dashed border-gray-300">
             <Text className="text-gray-700">Subtotal</Text>

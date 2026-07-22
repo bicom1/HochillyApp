@@ -1,6 +1,10 @@
 const jwt = require("jsonwebtoken");
 const { getAuth } = require("../config/firebase");
-const { sendOtpEmail } = require("../services/mail.service");
+const {
+  sendOtpEmail,
+  sendProfileEmail,
+  sendOrderStatusEmail,
+} = require("../services/mail.service");
 const otpStore = require("../services/otpStore.service");
 const {
   generateOtp,
@@ -105,9 +109,15 @@ exports.sendOtp = async (req, res) => {
     });
   } catch (err) {
     console.error("[sendOtp]", err);
-    return res.status(err.status || 500).json({
-      msg: err.message || "Failed to send verification code",
-    });
+    let msg = err.message || "Failed to send verification code";
+    if (/535|BadCredentials|Username and Password not accepted/i.test(msg)) {
+      msg =
+        "Email provider misconfigured. Use Resend only — leave EMAIL_USER/EMAIL_PASS empty in backend/.env and restart the server.";
+    } else if (/not verified|only send testing emails|Cannot email this address/i.test(msg)) {
+      msg =
+        "OTP emails to this address need a verified domain. Open https://resend.com/domains , verify houseofchilli.pk, then restart the backend.";
+    }
+    return res.status(err.status || 500).json({ msg });
   }
 };
 
@@ -213,6 +223,11 @@ exports.resetPassword = async (req, res) => {
 
     await getAuth().updateUser(uid, { password: String(newPassword) });
 
+    // Best-effort confirmation email
+    sendProfileEmail(email, { type: "password_changed" }).catch((e) =>
+      console.warn("[resetPassword] confirm email skipped:", e.message)
+    );
+
     return res.json({
       msg: "Password updated successfully. You can now sign in.",
       email,
@@ -223,5 +238,52 @@ exports.resetPassword = async (req, res) => {
       return res.status(400).json({ msg: "Password is too weak. Use at least 6 characters." });
     }
     return res.status(500).json({ msg: "Failed to reset password" });
+  }
+};
+
+/** POST /api/auth/profile-notification — welcome / profile email updates */
+exports.sendProfileNotification = async (req, res) => {
+  try {
+    const email = normalizeEmail(req.body.email);
+    const name = String(req.body.name || "").trim();
+    const type = String(req.body.type || "welcome").trim();
+
+    if (!email || !isValidEmail(email)) {
+      return res.status(400).json({ msg: "Valid email is required" });
+    }
+
+    await sendProfileEmail(email, { type, name });
+    return res.json({ msg: "Notification email sent successfully." });
+  } catch (err) {
+    console.error("[sendProfileNotification]", err);
+    return res.status(500).json({
+      msg: err.message || "Failed to send profile email",
+    });
+  }
+};
+
+/** POST /api/auth/order-notification — order status emails to customer */
+exports.sendOrderNotification = async (req, res) => {
+  try {
+    const email = normalizeEmail(req.body.email);
+    const title = String(req.body.title || "").trim();
+    const body = String(req.body.body || "").trim();
+    const orderRef = String(req.body.orderRef || "").trim();
+    const status = String(req.body.status || "").trim();
+
+    if (!email || !isValidEmail(email)) {
+      return res.status(400).json({ msg: "Valid email is required" });
+    }
+    if (!title || !body) {
+      return res.status(400).json({ msg: "title and body are required" });
+    }
+
+    await sendOrderStatusEmail(email, { title, body, orderRef, status });
+    return res.json({ msg: "Order notification email sent." });
+  } catch (err) {
+    console.error("[sendOrderNotification]", err);
+    return res.status(500).json({
+      msg: err.message || "Failed to send order email",
+    });
   }
 };

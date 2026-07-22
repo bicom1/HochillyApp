@@ -218,8 +218,8 @@ export default function ForgotPassword() {
                   lineHeight: 20,
                 }}
               >
-                Enter your email and we&apos;ll send a 6-digit verification code to reset
-                your password.
+                Enter your registered email and we&apos;ll send a 6-digit verification
+                code to reset your password.
               </Text>
 
               <Text
@@ -281,7 +281,7 @@ export default function ForgotPassword() {
                 }}
               >
                 We sent a 6-digit code to{"\n"}
-                <Text style={{ fontFamily: Fonts.Poppins.SemiBold, color: "#333" }}>
+                <Text style={{ fontFamily: Fonts.Poppins.Medium, color: "#333" }}>
                   {email}
                 </Text>
               </Text>
